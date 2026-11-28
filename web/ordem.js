@@ -141,7 +141,8 @@ function pieceCode(o, info, lado, qtd, seq) {
 // Agrupa o desenho da foto em peças: cada contorno externo + os furos/linhas que estão dentro dele.
 function splitPieces(view) {
   const outers = [];
-  view.loops.forEach((l) => { if (!l.hole) outers.push({ loop: l, dense: l.circle ? null : expandLoop(l.pts, 10), holes: [], lines: [] }); });
+  const circlePts = (c) => Array.from({ length: 72 }, (_, k) => ({ x: c.cx + c.r * Math.cos((k * Math.PI) / 36), y: c.cy + c.r * Math.sin((k * Math.PI) / 36) }));
+  view.loops.forEach((l) => { if (!l.hole) outers.push({ loop: l, dense: l.circle ? circlePts(l.circle) : expandLoop(l.pts, 10), holes: [], lines: [] }); });
   const owner = (pt) => outers.find((o) => o.dense && vecInside(pt, o.dense));
   for (const l of view.loops) {
     if (!l.hole) continue;
@@ -409,7 +410,8 @@ function renderPiecesUI(holder) {
     card._info = info;
     const head = document.createElement("div");
     head.className = "peca-head";
-    head.textContent = "Peça " + (i + 1) + " · " + pc.box.w.toFixed(0) + " x " + pc.box.h.toFixed(0) + " mm";
+    head.textContent = "Peça " + (i + 1) + " · " + pc.box.w.toFixed(0) + " x " + pc.box.h.toFixed(0) + " mm" +
+      (typeof crossesMatLogo === "function" && holder.geo && crossesMatLogo(pc.loop, holder.geo.profile) ? "  ⚠ borda sobre o logo do quadro — confira" : "");
 
     const nome = document.createElement("input");
     nome.className = "email-input"; nome.setAttribute("list", "dl_pecas"); nome.placeholder = "ex.: Porta dianteira"; nome.value = info.peca;
@@ -528,17 +530,38 @@ const csvCell = (v) => {
   return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 };
 
+// Foto corrigida vai em JPEG (bem menor que PNG): é só referência, o corte vem dos DXF.
+// Sem isso, 6+ fotos passam dos 25 MB que o Gmail/Outlook aceitam por e-mail.
+const FOTO_MAX_PX = 3000;
+async function fotoJpeg(blob) {
+  try {
+    const bmp = await createImageBitmap(blob);
+    const k = Math.min(1, FOTO_MAX_PX / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k);
+    c.height = Math.round(bmp.height * k);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    if (bmp.close) bmp.close();
+    const j = await new Promise((res) => c.toBlob(res, "image/jpeg", 0.85));
+    return j ? { blob: j, ext: "jpg" } : { blob, ext: "png" };
+  } catch (e) {
+    return { blob, ext: "png" };
+  }
+}
+
 // items: [{ name, blob, dxf, svg, errPct, pieces }]
-function ordemPackage(items) {
+async function ordemPackage(items) {
   learnOrdem();
   const o = ordem;
   const files = [];
   const rows = [["codigo", "cliente", "marca", "modelo", "versao", "ano", "peca", "lado", "espessura_mm", "quantidade", "vidro_fabricante", "vidro_modelo", "espelho_de", "foto", "peca_na_foto", "largura_mm", "altura_mm"]];
   const cortes = [];
   let seq = 1, semDados = 0;
-  items.forEach((it, fi) => {
-    const fotoNome = "foto_" + String(fi + 1).padStart(2, "0") + ".png";
-    files.push({ name: "fotos/" + fotoNome, blob: it.blob });
+  for (let fi = 0; fi < items.length; fi++) {
+    const it = items[fi];
+    const foto = await fotoJpeg(it.blob);
+    const fotoNome = "foto_" + String(fi + 1).padStart(2, "0") + "." + foto.ext;
+    files.push({ name: "fotos/" + fotoNome, blob: foto.blob });
     if (it.pieces && it.pieces.length) {
       const exp = exportPieces(it.pieces, o, seq);
       seq += exp.length;
@@ -555,9 +578,9 @@ function ordemPackage(items) {
       }
     } else if (it.dxf) {
       // foto sem divisão por peça (vetorização antiga): manda o desenho inteiro
-      files.push({ name: "corte_dxf/" + fotoNome.replace(/\.png$/, "_completo.dxf"), blob: new Blob([it.dxf]) });
+      files.push({ name: "corte_dxf/" + fotoNome.replace(/\.(png|jpg)$/, "_completo.dxf"), blob: new Blob([it.dxf]) });
     }
-  });
+  }
   const csv = "﻿" + rows.map((r) => r.map(csvCell).join(";")).join("\r\n") + "\r\n";
   files.push({ name: "resumo.csv", blob: new Blob([csv], { type: "text/csv" }) });
 

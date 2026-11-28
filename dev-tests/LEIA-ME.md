@@ -17,3 +17,14 @@ node make_synthetic_arcs.js              # gera synthetic_arcs.jpg
 - `vector_block.js` e as saídas (`*.dxf`, `*.svg`, `*.jpg`, `*_gt.json`) são gerados e ficam fora do git.
 - Rode sempre `extract_block.js` primeiro: os testes carregam essa cópia, não o `app.js` inteiro.
 - Não são testes automáticos com "passou/falhou": imprimem números (erro médio/máximo em mm) para você comparar com a execução anterior.
+
+## Teste de ponta a ponta da ordem (navegador)
+
+```bash
+node dev-tests/make_synthetic_ordem.js   # gera synt_ordem_A..D.jpg (quadro 980x1480 com peças de medida conhecida) + *_gt.json
+python -m http.server 8765               # na RAIZ do projeto; abrir http://localhost:8765/web/
+```
+No console da página: `const s=document.createElement("script"); s.src="/dev-tests/harness_ordem.js"; document.body.appendChild(s);`
+e depois `await runScen("A")` — mostra, por peça, a diferença de largura/altura (mm), de área (%), o desvio máximo do
+contorno (mm), furos achados e peças extras (ex.: o logo do centro do quadro, que deve ser ignorado).
+

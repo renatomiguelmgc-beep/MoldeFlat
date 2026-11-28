@@ -20,7 +20,7 @@
  * Configuração / estado
  * ------------------------------------------------------------------ */
 
-const APP_VERSION = "2026-11-28.2";
+const APP_VERSION = "2026-11-28.3";
 const DETECT_MAX_SIDE = 1400;   // 1a tentativa de detecção (rápida); se faltar marcador, tenta resoluções maiores
 const OUTPUT_TARGET_LONG = 2400; // lado maior da imagem retificada final (qualidade x tamanho de arquivo)
 const LEGEND_HEIGHT_MM = 25;     // faixa extra no rodapé da imagem final para a régua de escala
@@ -3303,6 +3303,47 @@ async function runVectorization(holder) {
   await buildVectorView(holder);
 }
 
+// O quadro tem o logo + "MoldeFlat / tamanho" impressos no CENTRO (generate_mat.js). Quando nenhuma
+// peça cobre o centro, o vetorizador enxerga isso como uma "peça" pequena: tira qualquer contorno
+// que esteja inteiro dentro da área do logo (e os furos dele). Peça de verdade que cobre o logo
+// tem contorno maior que essa área e não é afetada.
+function matLogoZone(profile) {
+  if (!profile || profile.logo_central === false || !profile.width_mm || !profile.height_mm) return null;
+  const W = profile.width_mm, H = profile.height_mm;
+  const logo = Math.max(14, Math.min(36, Math.min(W, H) * 0.06));
+  const cx = W / 2, cy = H / 2;
+  return { x0: cx - 60, x1: cx + 60, y0: cy - logo - 12, y1: cy + 40 };
+}
+function loopBox(l) {
+  if (l.circle) return { x0: l.circle.cx - l.circle.r, y0: l.circle.cy - l.circle.r, x1: l.circle.cx + l.circle.r, y1: l.circle.cy + l.circle.r };
+  const d = expandLoop(l.pts, 10);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of d) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+  return { x0, y0, x1, y1 };
+}
+function dropMatLogo(loops, profile) {
+  const z = matLogoZone(profile);
+  if (!z) return { loops, dropped: 0 };
+  const inZ = (b) => b.x0 >= z.x0 && b.x1 <= z.x1 && b.y0 >= z.y0 && b.y1 <= z.y1;
+  const gone = loops.filter((l) => !l.hole && inZ(loopBox(l)));
+  if (!gone.length) return { loops, dropped: 0 };
+  const goneBoxes = gone.map(loopBox);
+  const keep = loops.filter((l) => {
+    if (!l.hole) return !gone.includes(l);
+    const b = loopBox(l), c = { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 };
+    return !goneBoxes.some((g) => c.x >= g.x0 && c.x <= g.x1 && c.y >= g.y0 && c.y <= g.y1);
+  });
+  return { loops: keep, dropped: gone.length };
+}
+// Contorno que passa POR CIMA do logo (borda da peça cruzando o logo): o branco do logo emenda na
+// peça e pode criar um "dente" de 1–2 mm ali. Devolve true pra avisar o usuário.
+function crossesMatLogo(l, profile) {
+  const z = matLogoZone(profile);
+  if (!z || l.hole || l.circle) return false;
+  const cx = (z.x0 + z.x1) / 2, ink = { x0: cx - 52, x1: cx + 52, y0: z.y0 + 4, y1: z.y1 - 8 };
+  return expandLoop(l.pts, 10).some((p) => p.x >= ink.x0 && p.x <= ink.x1 && p.y >= ink.y0 && p.y <= ink.y1);
+}
+
 // Monta o que será exportado a partir do resultado bruto e das opções marcadas.
 // Com simetria ligada, cada peça é simetrizada em torno do seu melhor eixo (se for simétrica o bastante).
 const SYM_MIN_IOU = 0.9;      // sobreposição mínima com o espelho pra considerar a peça simétrica
@@ -3314,6 +3355,8 @@ async function buildVectorView(holder) {
   let loops;
   if (vectorWindows.checked) loops = raw.loops.filter((l) => !l.hole || l.circle || l.areaMm2 >= 300);
   else loops = raw.silhouette || raw.loops.filter((l) => !l.hole || l.circle);
+  const logoOut = dropMatLogo(loops, holder.geo.profile);
+  loops = logoOut.loops;
   const notes = new Map(); // índice do contorno externo -> texto da simetria
   const axes = [];
   if (vectorSym.value !== "off") {
@@ -3398,12 +3441,13 @@ async function buildVectorView(holder) {
     if (l.hole || dims.length >= 8) return;
     const dense = expandLoop(l.pts, 10);
     const xs = dense.map((p) => p.x), ys = dense.map((p) => p.y);
-    dims.push("Peça " + (dims.length + 1) + ": " + fmt(Math.max(...xs) - Math.min(...xs)) + " x " + fmt(Math.max(...ys) - Math.min(...ys)) + " mm" + (notes.get(i) ? " · " + notes.get(i) : ""));
+    dims.push("Peça " + (dims.length + 1) + ": " + fmt(Math.max(...xs) - Math.min(...xs)) + " x " + fmt(Math.max(...ys) - Math.min(...ys)) + " mm" + (notes.get(i) ? " · " + notes.get(i) : "") +
+      (crossesMatLogo(l, holder.geo.profile) ? " · ATENÇÃO: a borda desta peça passa em cima do logo do centro do quadro e pode ter um dente de 1–2 mm ali — confira, ou mude a peça de lugar (cobrindo o logo inteiro ou longe dele)" : ""));
   });
   vectorInfo.textContent =
     outer.length + " peça(s), uma linha fechada cada" + (holes ? ", " + holes + " furo(s)" : "") +
     (arcCount ? ", " + arcCount + " arco(s)" : "") + (view.lines.length ? ", " + view.lines.length + " linha(s) de caneta" : "") + " · " + nodes + " nós no total\n" +
-    dims.join("\n") + "\nConfira o desenho verde sobre a imagem antes de mandar cortar." +
+    dims.join("\n") + (logoOut.dropped ? "\n(O logo impresso no centro do quadro foi ignorado.)" : "") + "\nConfira o desenho verde sobre a imagem antes de mandar cortar." +
     (axes.length ? " Linha azul tracejada = eixo de simetria." : "") +
     (holder.vecNote || "") + (holder.vecSeconds != null ? " (vetorizado em " + holder.vecSeconds.toFixed(1).replace(".", ",") + " s)" : "");
   vectorActions.classList.remove("hidden");
@@ -3593,7 +3637,7 @@ btnBatchShare.addEventListener("click", async () => {
 });
 
 async function buildBatchZip() {
-  if (typeof ordemPackage === "function") return buildZip(ordemPackage(batch).files);
+  if (typeof ordemPackage === "function") return buildZip((await ordemPackage(batch)).files);
   const files = [];
   for (const b of batch) {
     files.push({ name: b.name, blob: b.blob });
@@ -3682,7 +3726,7 @@ async function sendByEmail(items, input, statusEl, buttons) {
   buttons.forEach((b) => { b.disabled = true; });
   try {
     say("Preparando os arquivos…");
-    const pkg = typeof ordemPackage === "function" ? ordemPackage(items) : null;
+    const pkg = typeof ordemPackage === "function" ? await ordemPackage(items) : null;
     if (pkg && pkg.avisos.length && !confirm("Atenção:\n- " + pkg.avisos.join("\n- ") + "\n\nEnviar assim mesmo?")) { say("Envio cancelado — complete os dados e envie de novo."); return; }
     const files = pkg ? pkg.files : [];
     if (!pkg) for (const it of items) {
