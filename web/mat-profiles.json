@@ -4,8 +4,8 @@
   "profiles": [
     {
       "id": "tapete_1000x1500_fita",
-      "nome": "100 x 150 cm (arte 98 x 148)",
-      "descricao": "Arte de 980 x 1480 mm impressa centralizada no quadro de 1000 x 1500 mm (10 mm de folga de cada lado). 4 marcadores nos cantos mais fita De Bruijn na borda.",
+      "nome": "Quadro principal 98 x 148 cm",
+      "descricao": "PRINCIPAL. Arte de 980 x 1480 mm (impressa no quadro rígido fosco de 1000 x 1500 mm, 10 mm de folga por lado). 4 marcadores nos cantos mais fita De Bruijn na borda.",
       "width_mm": 980,
       "height_mm": 1480,
       "marker_size_mm": 100,
