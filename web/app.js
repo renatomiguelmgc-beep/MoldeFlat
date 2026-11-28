@@ -20,7 +20,7 @@
  * Configuração / estado
  * ------------------------------------------------------------------ */
 
-const APP_VERSION = "2026-11-28.4";
+const APP_VERSION = "2026-11-28.5";
 const DETECT_MAX_SIDE = 1400;   // 1a tentativa de detecção (rápida); se faltar marcador, tenta resoluções maiores
 const OUTPUT_TARGET_LONG = 2400; // lado maior da imagem retificada final (qualidade x tamanho de arquivo)
 const LEGEND_HEIGHT_MM = 25;     // faixa extra no rodapé da imagem final para a régua de escala
@@ -3464,7 +3464,9 @@ function downloadText(text, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 btnDxf.addEventListener("click", () => {
-  if (currentResult && currentResult.vector) downloadText(currentResult.vector.dxf, "molde_" + fileStamp(new Date()) + ".dxf");
+  if (!currentResult || !currentResult.vector) return;
+  const dxf = typeof dxfFotoComGravacao === "function" ? dxfFotoComGravacao(currentResult) : currentResult.vector.dxf;
+  downloadText(dxf, "molde_" + fileStamp(new Date()) + ".dxf");
 });
 btnSvg.addEventListener("click", () => {
   if (currentResult && currentResult.vector) downloadText(currentResult.vector.svg, "molde_" + fileStamp(new Date()) + ".svg");

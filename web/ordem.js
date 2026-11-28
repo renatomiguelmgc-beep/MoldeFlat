@@ -213,8 +213,14 @@ function dxfWithText(geo, text) {
     for (const p of st) L.push("0", "VERTEX", "8", "GRAVACAO", "10", p.x.toFixed(3), "20", p.y.toFixed(3), "30", "0.0");
     L.push("0", "SEQEND", "8", "GRAVACAO");
   }
-  dxf = dxf.replace(/0\nLAYER\n2\nLINHAS\n/, (m) => "0\nLAYER\n2\nGRAVACAO\n70\n0\n62\n3\n6\nCONTINUOUS\n" + m).replace(/(0\nTABLE\n2\nLAYER\n70\n)3\n/, (m, a) => a + "4\n");
-  return dxf.replace(/0\nENDSEC\n0\nEOF\n$/, L.join("\n") + "\n0\nENDSEC\n0\nEOF\n");
+  return addGravacaoLayer(dxf, L);
+}
+// acrescenta a camada GRAVACAO na tabela de camadas e as entidades (lista código/valor) no fim
+function addGravacaoLayer(dxf, L) {
+  return dxf
+    .replace(/0\nLAYER\n2\nLINHAS\n/, (m) => "0\nLAYER\n2\nGRAVACAO\n70\n0\n62\n3\n6\nCONTINUOUS\n" + m)
+    .replace(/(0\nTABLE\n2\nLAYER\n70\n)3\n/, (m, a) => a + "4\n")
+    .replace(/0\nENDSEC\n0\nEOF\n$/, () => L.join("\n") + "\n0\nENDSEC\n0\nEOF\n");
 }
 
 // Arquivos de corte de uma foto: um DXF por peça (e o espelho, quando pedido). seq0 = numeração inicial.
@@ -677,6 +683,39 @@ async function ordemPackage(items) {
   if (falta.length) avisos.push("Ordem sem " + falta.join(", ") + ".");
   if (semDados) avisos.push(semDados + " arquivo(s) de corte sem nome da peça, espessura ou lado.");
   return { files, subject, body, zipName, avisos, cortes };
+}
+
+// DXF da FOTO INTEIRA (botão "Baixar DXF" da tela de resultado) com o código gravado em cada peça,
+// na posição em que a peça está na foto. Os DXF por peça (com espelho) vão no e-mail / .zip.
+function dxfFotoComGravacao(holder) {
+  const base = holder && holder.vector && holder.vector.dxf;
+  if (!base || cad.textoNoDxf === false || typeof Gravacao === "undefined") return base;
+  const matH = holder.geo.outH / holder.geo.pxPerMm;
+  const L = [];
+  piecesFromHolder(holder).forEach(({ pc, info }) => {
+    if (info.ignorar) return;
+    const geo = pieceGeometry(pc, false);
+    const qtd = Math.max(1, parseInt(info.qtd, 10) || 1);
+    const lado = info.lado || "UN";
+    const qA = info.espelhar && LADO_OPOSTO[lado] ? Math.ceil(qtd / 2) : qtd;
+    const g = gravacaoDe(geo, pieceCode(ordem, info, lado, qA));
+    if (!g) return;
+    for (const st of g.strokes) {
+      L.push("0", "POLYLINE", "8", "GRAVACAO", "62", "3", "66", "1", "70", "0");
+      for (const p of st) L.push("0", "VERTEX", "8", "GRAVACAO", "10", (pc.box.x0 + p.x).toFixed(3), "20", (matH - pc.box.y0 - geo.h + p.y).toFixed(3), "30", "0.0");
+      L.push("0", "SEQEND", "8", "GRAVACAO");
+    }
+  });
+  if (!L.length) return base;
+  return addGravacaoLayer(base, L);
+}
+
+// Se o gravacao.js não veio (index.html antigo em cache), carrega agora.
+if (typeof Gravacao === "undefined") {
+  const sc = document.createElement("script");
+  sc.src = "gravacao.js?v=" + (typeof APP_VERSION !== "undefined" ? APP_VERSION : Date.now());
+  sc.onload = () => scheduleGravacaoPreview();
+  document.head.appendChild(sc);
 }
 
 /* ---------------- início ---------------- */
