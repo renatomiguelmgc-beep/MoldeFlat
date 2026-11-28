@@ -506,3 +506,20 @@ body.camera-mode .camera-actions {
 .email-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .email-status { white-space: pre-line; }
 .email-status:empty { display: none; }
+
+/* ---------- Ordem / peças ---------- */
+.peca-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 8px; }
+.peca-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.82rem; color: var(--muted); margin-top: 6px; }
+.peca-field .email-input, .peca-select { flex: none; width: 100%; padding: 10px 12px; }
+.peca-select { font-size: 1rem; margin: 0; }
+.ordem-resumo { white-space: pre-line; color: var(--text); }
+.ordem-resumo.ordem-falta { color: #ffcf5a; }
+.cad-box { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 10px; }
+.cad-box summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; }
+.cad-text { width: 100%; font: 0.9rem/1.4 ui-monospace, Consolas, monospace; padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--panel-2); color: var(--text); resize: vertical; }
+.pecas-box { margin-top: 14px; }
+.pecas-box h3 { font-size: 1rem; margin: 0 0 8px; }
+.peca-card { border: 1px solid var(--border); background: var(--panel-2); border-radius: var(--radius-sm); padding: 12px; margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.peca-card.peca-ignorada { opacity: 0.55; }
+.peca-head { font-weight: 700; color: #ffd400; }
+.peca-code { font: 600 0.85rem/1.4 ui-monospace, Consolas, monospace; color: var(--ok); white-space: pre-wrap; word-break: break-all; background: rgba(0,0,0,0.25); padding: 8px 10px; border-radius: 8px; }

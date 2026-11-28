@@ -20,7 +20,7 @@
  * Configuração / estado
  * ------------------------------------------------------------------ */
 
-const APP_VERSION = "2026-11-28.1";
+const APP_VERSION = "2026-11-28.2";
 const DETECT_MAX_SIDE = 1400;   // 1a tentativa de detecção (rápida); se faltar marcador, tenta resoluções maiores
 const OUTPUT_TARGET_LONG = 2400; // lado maior da imagem retificada final (qualidade x tamanho de arquivo)
 const LEGEND_HEIGHT_MM = 25;     // faixa extra no rodapé da imagem final para a régua de escala
@@ -3212,6 +3212,7 @@ function clearVectorUI() {
   vectorActions.classList.add("hidden");
   vectorInfo.textContent = "";
   vectorOverlay.getContext("2d").clearRect(0, 0, vectorOverlay.width, vectorOverlay.height);
+  if (typeof onPiecesClear === "function") onPiecesClear();
 }
 
 function drawVectorOverlay(view, pxPerMm) {
@@ -3406,6 +3407,7 @@ async function buildVectorView(holder) {
     (axes.length ? " Linha azul tracejada = eixo de simetria." : "") +
     (holder.vecNote || "") + (holder.vecSeconds != null ? " (vetorizado em " + holder.vecSeconds.toFixed(1).replace(".", ",") + " s)" : "");
   vectorActions.classList.remove("hidden");
+  if (typeof onPiecesReady === "function") onPiecesReady(holder);
 }
 
 function downloadText(text, filename) {
@@ -3496,7 +3498,7 @@ function addToBatchList(rec) {
   batch.push({
     id: rec.id, seq: rec.seq, name: rec.name, blob: rec.blob,
     thumbUrl: URL.createObjectURL(rec.thumb), profile: rec.profile, errPct: rec.errPct,
-    dxf: rec.dxf || null, svg: rec.svg || null,
+    dxf: rec.dxf || null, svg: rec.svg || null, pieces: rec.pieces || null,
   });
 }
 
@@ -3512,6 +3514,7 @@ async function saveCurrentToBatch() {
   const rec = {
     seq, name, blob, thumb, profile: r.profileName, errPct: r.errPct, createdAt: Date.now(),
     dxf: r.vector ? r.vector.dxf : null, svg: r.vector ? r.vector.svg : null,
+    pieces: (typeof piecesForBatch === "function" && r.vector) ? piecesForBatch(r) : null,
   };
   const id = await dbAdd(rec);
   rec.id = id != null ? id : --memoryOnlyId; // sem IndexedDB: fica só na memória da sessão
@@ -3534,7 +3537,7 @@ function renderBatch() {
     img.src = b.thumbUrl;
     img.alt = b.name;
     const label = document.createElement("span");
-    label.textContent = "#" + String(b.seq).padStart(2, "0") + " · " + b.errPct.toFixed(2).replace(".", ",") + "%" + (b.dxf ? " · DXF" : "");
+    label.textContent = "#" + String(b.seq).padStart(2, "0") + " · " + b.errPct.toFixed(2).replace(".", ",") + "%" + (b.pieces ? " · " + b.pieces.filter((p) => !p.info.ignorar).length + " peça(s)" : (b.dxf ? " · DXF" : ""));
     const del = document.createElement("button");
     del.className = "batch-del";
     del.type = "button";
@@ -3590,6 +3593,7 @@ btnBatchShare.addEventListener("click", async () => {
 });
 
 async function buildBatchZip() {
+  if (typeof ordemPackage === "function") return buildZip(ordemPackage(batch).files);
   const files = [];
   for (const b of batch) {
     files.push({ name: b.name, blob: b.blob });
@@ -3678,20 +3682,22 @@ async function sendByEmail(items, input, statusEl, buttons) {
   buttons.forEach((b) => { b.disabled = true; });
   try {
     say("Preparando os arquivos…");
-    const files = [];
-    for (const it of items) {
+    const pkg = typeof ordemPackage === "function" ? ordemPackage(items) : null;
+    if (pkg && pkg.avisos.length && !confirm("Atenção:\n- " + pkg.avisos.join("\n- ") + "\n\nEnviar assim mesmo?")) { say("Envio cancelado — complete os dados e envie de novo."); return; }
+    const files = pkg ? pkg.files : [];
+    if (!pkg) for (const it of items) {
       files.push({ name: it.name, blob: it.blob });
       const base = it.name.replace(/\.png$/, "");
       if (it.dxf) files.push({ name: base + ".dxf", blob: new Blob([it.dxf]) });
       if (it.svg) files.push({ name: base + ".svg", blob: new Blob([it.svg]) });
     }
     const zip = await buildZip(files);
-    const zipName = "moldes_" + fileStamp(new Date()) + ".zip";
+    const zipName = pkg ? pkg.zipName : "moldes_" + fileStamp(new Date()) + ".zip";
     const file = new File([zip], zipName, { type: "application/zip" });
     const dateStr = new Date().toLocaleDateString("pt-BR");
-    const subject = "Moldes digitalizados (" + items.length + ") - " + dateStr;
+    const subject = pkg ? pkg.subject : "Moldes digitalizados (" + items.length + ") - " + dateStr;
     const lines = items.map((it) => "- " + it.name + (it.errPct != null ? " (erro estimado " + it.errPct.toFixed(2).replace(".", ",") + "%)" : ""));
-    const body = "Moldes digitalizados pelo MoldeFlat em " + dateStr + ".\n\nFotos (" + items.length + "):\n" + lines.join("\n") +
+    const body = pkg ? pkg.body : "Moldes digitalizados pelo MoldeFlat em " + dateStr + ".\n\nFotos (" + items.length + "):\n" + lines.join("\n") +
       "\n\nNo anexo (" + zipName + "): imagem corrigida (PNG)" + (items.some((i) => i.dxf) ? ", DXF e SVG em mm reais." : ".");
 
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -3730,12 +3736,13 @@ btnEmail.addEventListener("click", async () => {
   const item = {
     name: "molde_" + fileStamp(new Date()) + ".png", blob, errPct: r.errPct,
     dxf: r.vector ? r.vector.dxf : null, svg: r.vector ? r.vector.svg : null,
+    pieces: (typeof piecesForBatch === "function" && r.vector) ? piecesForBatch(r) : null,
   };
   await sendByEmail([item], emailTo, emailStatus, [btnEmail]);
 });
 
 btnBatchEmail.addEventListener("click", () => {
-  sendByEmail(batch.map((b) => ({ name: b.name, blob: b.blob, errPct: b.errPct, dxf: b.dxf, svg: b.svg })), emailBatchTo, emailBatchStatus, [btnBatchEmail]);
+  sendByEmail(batch.map((b) => ({ name: b.name, blob: b.blob, errPct: b.errPct, dxf: b.dxf, svg: b.svg, pieces: b.pieces })), emailBatchTo, emailBatchStatus, [btnBatchEmail]);
 });
 
 /* ZIP-BEGIN — gerador de .zip simples (sem compressão: PNG já é comprimido) */

@@ -46,6 +46,15 @@ Ordem dos scripts no `index.html` importa: `lib/cv.js`, `lib/aruco.js`, `lib/rib
 - Conferir com trena (mesma borda do quadrado branco): ID0→ID1 = 820 mm, ID0→ID3 = 1320 mm. Se não bater, gravar `print_scale` no perfil.
 - Perfil `teste_quadro_atual` = quadro impresso errado (só 4 marcadores, 811 x 1302 mm), só para testes; remover quando o quadro novo for validado.
 
+## Ordem de serviço e códigos de peça (web/ordem.js, 28/11/2026)
+- Etapa 0 "Ordem": cliente, marca, modelo, versão, ano, obs. Vale para todas as fotos até "Nova ordem" (que também apaga o lote).
+- Depois de vetorizar, cada peça (número amarelo na imagem) tem: nome da peça, espessura, lado (LD/LE/UN), quantidade, espelhar, vidro (fabricante + modelo), ignorar.
+- Regra: quantidade >= 2 com lado LD/LE marca "espelhar" sozinho (dá para desmarcar); gera um DXF do lado escrito e outro espelhado para o lado oposto, quantidade dividida entre os dois.
+- Decisões do usuário: dados digitados/escolhidos no celular (sem IA/OCR); envio pelo celular (sem servidor); cadastros por enquanto no próprio aparelho (localStorage, exportar/importar .json); depois o app será ligado ao site/sistema da AllSets, que já tem os clientes — trocar loadCad()/saveCad().
+- Código: template configurável (CODE_TEMPLATE_DEFAULT). A AllSets JÁ TEM um padrão próprio — pendente o usuário mandar um exemplo para virar o padrão.
+- Pacote (e-mail e .zip): corte_dxf/<CODIGO>.dxf (um por peça, origem 0,0, código em texto na camada TEXTO_NAO_CORTAR, opcional), fotos/foto_NN.png, resumo.csv (; e BOM, abre no Excel). Assunto: cliente + veículo.
+- O código é gerado na hora de enviar com a ordem ATUAL (dá para corrigir o carro depois das fotos).
+
 ## Pendências
 
 - O botão de baixar DXF sumiu no celular de um usuário (não reproduzido; há faixa de erro na tela e vetorização com fallback sem arcos).

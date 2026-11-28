@@ -59,6 +59,47 @@
 
 <main id="app">
 
+  <!-- Ordem: cliente e veículo (vale para todas as fotos até começar uma ordem nova) -->
+  <section id="step-ordem" class="step">
+    <div class="step-head">
+      <span class="step-badge">0</span>
+      <h2>Ordem: cliente e veículo</h2>
+    </div>
+    <div class="peca-grid">
+      <label class="peca-field"><span>Cliente</span><input id="ordem_cliente" class="email-input" list="dl_clientes" autocomplete="off" /></label>
+      <label class="peca-field"><span>Marca</span><input id="ordem_marca" class="email-input" list="dl_marcas" autocomplete="off" placeholder="ex.: Toyota" /></label>
+      <label class="peca-field"><span>Modelo</span><input id="ordem_modelo" class="email-input" list="dl_modelos" autocomplete="off" placeholder="ex.: Hilux" /></label>
+      <label class="peca-field"><span>Versão</span><input id="ordem_versao" class="email-input" list="dl_versoes" autocomplete="off" placeholder="ex.: SRX" /></label>
+      <label class="peca-field"><span>Ano</span><input id="ordem_ano" class="email-input" inputmode="numeric" autocomplete="off" placeholder="ex.: 2025" /></label>
+      <label class="peca-field"><span>Observação</span><input id="ordem_obs" class="email-input" autocomplete="off" placeholder="opcional" /></label>
+    </div>
+    <p id="ordemResumo" class="hint ordem-resumo"></p>
+    <div class="result-actions">
+      <button id="btnNovaOrdem" class="btn btn-ghost btn-sm" type="button">Nova ordem</button>
+    </div>
+    <details class="cad-box">
+      <summary>Cadastros (clientes, carros, peças, vidros) e formato do código</summary>
+      <p class="hint">Um item por linha, campos separados por <b>;</b>. O CÓDIGO é a abreviação que entra no código da peça (se ficar vazio, o app cria uma). O que for digitado nas telas e ainda não existir entra aqui sozinho.</p>
+      <label class="peca-field"><span>Clientes (Nome ; CÓDIGO ; e-mail)</span><textarea id="cad_clientes" class="cad-text" rows="3"></textarea></label>
+      <label class="peca-field"><span>Marcas (Marca ; CÓDIGO)</span><textarea id="cad_marcas" class="cad-text" rows="3"></textarea></label>
+      <label class="peca-field"><span>Modelos (Marca ; Modelo ; CÓDIGO)</span><textarea id="cad_modelos" class="cad-text" rows="3"></textarea></label>
+      <label class="peca-field"><span>Versões (Versão ; CÓDIGO)</span><textarea id="cad_versoes" class="cad-text" rows="2"></textarea></label>
+      <label class="peca-field"><span>Peças (Nome ; CÓDIGO)</span><textarea id="cad_pecas" class="cad-text" rows="4"></textarea></label>
+      <label class="peca-field"><span>Fabricantes de vidro (Nome ; CÓDIGO)</span><textarea id="cad_vidroFab" class="cad-text" rows="2"></textarea></label>
+      <label class="peca-field"><span>Modelos de vidro (Fabricante ; Modelo ; CÓDIGO)</span><textarea id="cad_vidroMod" class="cad-text" rows="3"></textarea></label>
+      <label class="peca-field"><span>Formato do código</span><input id="cad_template" class="email-input" autocomplete="off" /></label>
+      <p class="hint">Campos: {CLIENTE} {MARCA} {MODELO} {VERSAO} {ANO} {PECA} {LADO} {ESP} {QTD} {VFAB} {VMOD} {SEQ} {DATA}. Com hífen dentro da chave, ex. {-VERSAO}, o hífen só aparece quando o campo tem valor.</p>
+      <label class="vector-toggle"><input type="checkbox" id="cad_texto" /> Escrever o código dentro do DXF (camada TEXTO_NAO_CORTAR)</label>
+      <div class="result-actions">
+        <button id="btnCadSalvar" class="btn btn-primary btn-sm" type="button">Salvar cadastros</button>
+        <button id="btnCadPadrao" class="btn btn-ghost btn-sm" type="button">Formato padrão</button>
+        <button id="btnCadExportar" class="btn btn-secondary btn-sm" type="button">Exportar (.json)</button>
+        <label class="btn btn-secondary btn-sm file-btn">Importar (.json)<input id="cadImportar" type="file" accept="application/json,.json" hidden /></label>
+      </div>
+      <p id="cadStatus" class="hint email-status"></p>
+    </details>
+  </section>
+
   <!-- Etapa 1: escolher o tapete -->
   <section id="step-profile" class="step">
     <div class="step-head">
@@ -147,6 +188,10 @@
         </select>
       </label>
       <p id="vectorInfo" class="hint vector-info"></p>
+      <div id="pecasBox" class="pecas-box hidden">
+        <h3>Dados de cada peça <span class="hint">(número amarelo na imagem)</span></h3>
+        <div id="pecasList"></div>
+      </div>
       <div id="vectorActions" class="result-actions hidden">
         <button id="btnDxf" class="btn btn-primary">Baixar DXF</button>
         <button id="btnSvg" class="btn btn-secondary">Baixar SVG</button>
@@ -203,18 +248,23 @@
 
 </main>
 
+<datalist id="dl_clientes"></datalist><datalist id="dl_marcas"></datalist><datalist id="dl_modelos"></datalist>
+<datalist id="dl_versoes"></datalist><datalist id="dl_pecas"></datalist><datalist id="dl_esp"></datalist>
+<datalist id="dl_vfab"></datalist><datalist id="dl_vmod"></datalist>
+
 <footer class="footer">
-  <p>100% local no navegador — nenhuma foto é enviada a servidor algum.</p>
-  <p>versão 2026-11-28.1</p>
+  <p>100% local no navegador — nenhuma foto é enviada a servidor algum. Ordem e cadastros ficam salvos neste aparelho.</p>
+  <p>versão 2026-11-28.2</p>
 </footer>
 
 </div>
 
-<script src="lib/cv.js?v=2026-11-28.1"></script>
-<script src="lib/aruco.js?v=2026-11-28.1"></script>
-<script src="lib/ribbon.js?v=2026-11-28.1"></script>
-<script src="app.js?v=2026-11-28.1"></script>
-<script src="firebase-config.js?v=2026-11-28.1"></script>
-<script src="auth.js?v=2026-11-28.1"></script>
+<script src="lib/cv.js?v=2026-11-28.2"></script>
+<script src="lib/aruco.js?v=2026-11-28.2"></script>
+<script src="lib/ribbon.js?v=2026-11-28.2"></script>
+<script src="app.js?v=2026-11-28.2"></script>
+<script src="ordem.js?v=2026-11-28.2"></script>
+<script src="firebase-config.js?v=2026-11-28.2"></script>
+<script src="auth.js?v=2026-11-28.2"></script>
 </body>
 </html>
