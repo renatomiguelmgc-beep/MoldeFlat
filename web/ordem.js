@@ -178,14 +178,43 @@ function pieceGeometry(pc, mirror) {
   };
 }
 
+// Contorno + furos da peça em coordenadas do DXF (mm, Y para cima), para posicionar a gravação.
+function geoPolysDxf(geo) {
+  const H = geo.h;
+  const ring = (l) => l.circle
+    ? Array.from({ length: 48 }, (_, k) => ({ x: l.circle.cx + l.circle.r * Math.cos((k * Math.PI) / 24), y: H - (l.circle.cy + l.circle.r * Math.sin((k * Math.PI) / 24)) }))
+    : expandLoop(l.pts, 10).map((p) => ({ x: p.x, y: H - p.y }));
+  const outer = geo.loops.find((l) => !l.hole);
+  return outer ? [ring(outer), ...geo.loops.filter((l) => l.hole).map(ring)] : null;
+}
+// Onde e de que tamanho o código fica gravado (cacheado por peça + texto).
+function gravacaoDe(geo, text) {
+  if (!text || cad.textoNoDxf === false || typeof Gravacao === "undefined") return null;
+  geo._grav = geo._grav || {};
+  if (geo._grav[text] !== undefined) return geo._grav[text];
+  const polys = geoPolysDxf(geo);
+  let g = null;
+  if (polys) {
+    try { g = Gravacao.placeCode(polys, text) || Gravacao.placeBelow(polys, text, 5); } catch (e) { g = null; }
+  }
+  geo._grav[text] = g;
+  return g;
+}
+
 function dxfWithText(geo, text) {
   let dxf = vectorToDXF(geo, geo.h);
-  if (!text || !cad.textoNoDxf) return dxf;
-  // código como TEXTO numa camada própria, abaixo da peça (não é contorno de corte)
-  const hTxt = Math.max(5, Math.min(12, geo.w / 25));
-  const ent = ["0", "TEXT", "8", "TEXTO_NAO_CORTAR", "62", "3", "10", "0.000", "20", (-hTxt * 2).toFixed(3), "30", "0.0", "40", hTxt.toFixed(3), "1", text].join("\n") + "\n";
-  dxf = dxf.replace(/0\nLAYER\n2\nLINHAS\n/, (m) => "0\nLAYER\n2\nTEXTO_NAO_CORTAR\n70\n0\n62\n3\n6\nCONTINUOUS\n" + m).replace(/(0\nTABLE\n2\nLAYER\n70\n)3\n/, (m, a) => a + "4\n");
-  return dxf.replace(/0\nENDSEC\n0\nEOF\n$/, ent + "0\nENDSEC\n0\nEOF\n");
+  const g = gravacaoDe(geo, text);
+  if (!g) return dxf;
+  // código GRAVADO dentro da peça: traços simples (linha única) numa camada própria, GRAVACAO,
+  // para a máquina riscar/gravar (não é contorno de corte). Não depende de fonte no CAD/CAM.
+  const L = [];
+  for (const st of g.strokes) {
+    L.push("0", "POLYLINE", "8", "GRAVACAO", "62", "3", "66", "1", "70", "0");
+    for (const p of st) L.push("0", "VERTEX", "8", "GRAVACAO", "10", p.x.toFixed(3), "20", p.y.toFixed(3), "30", "0.0");
+    L.push("0", "SEQEND", "8", "GRAVACAO");
+  }
+  dxf = dxf.replace(/0\nLAYER\n2\nLINHAS\n/, (m) => "0\nLAYER\n2\nGRAVACAO\n70\n0\n62\n3\n6\nCONTINUOUS\n" + m).replace(/(0\nTABLE\n2\nLAYER\n70\n)3\n/, (m, a) => a + "4\n");
+  return dxf.replace(/0\nENDSEC\n0\nEOF\n$/, L.join("\n") + "\n0\nENDSEC\n0\nEOF\n");
 }
 
 // Arquivos de corte de uma foto: um DXF por peça (e o espelho, quando pedido). seq0 = numeração inicial.
@@ -389,6 +418,7 @@ function refreshCodePreviews() {
     const info = card._info;
     if (info) card.querySelector(".peca-code").textContent = infoPreview(info, ordem);
   });
+  scheduleGravacaoPreview();
 }
 
 function mkField(labelText, input) {
@@ -458,6 +488,7 @@ function renderPiecesUI(holder) {
       vidBox.classList.toggle("hidden", !info.vidro);
       card.classList.toggle("peca-ignorada", info.ignorar);
       code.textContent = infoPreview(info, ordem);
+      scheduleGravacaoPreview();
     };
     [nome, esp, qtd, vfab, vmod].forEach((x) => x.addEventListener("input", sync));
     [lado, vid, ign].forEach((x) => x.addEventListener("change", sync));
@@ -468,6 +499,50 @@ function renderPiecesUI(holder) {
     sync();
   });
   drawPieceNumbers(items.map((x) => x.pc));
+  scheduleGravacaoPreview();
+}
+
+// Mostra na imagem onde o código vai ficar gravado em cada peça (mesmo cálculo do DXF).
+let gravTimer = null;
+function scheduleGravacaoPreview() {
+  clearTimeout(gravTimer);
+  gravTimer = setTimeout(drawGravacaoPreview, 250);
+}
+function drawGravacaoPreview() {
+  const holder = currentResult;
+  if (!holder || !holder.vector || !holder.geo || typeof drawVectorOverlay !== "function") return;
+  const items = piecesFromHolder(holder);
+  drawVectorOverlay(holder.vector, holder.geo.pxPerMm);
+  drawPieceNumbers(items.map((x) => x.pc));
+  if (cad.textoNoDxf === false) return;
+  holder._geoCache = holder._geoCache || [];
+  const k = holder.geo.pxPerMm;
+  const ctx = el("vectorOverlay").getContext("2d");
+  ctx.save();
+  ctx.strokeStyle = "#e0005a"; // magenta: contrasta com o papelão claro
+  ctx.lineWidth = Math.max(1.5, el("vectorOverlay").width / 900);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  items.forEach(({ pc, info }, i) => {
+    if (info.ignorar) return;
+    const key = pc.box.x0.toFixed(2) + "," + pc.box.y0.toFixed(2);
+    if (!holder._geoCache[i] || holder._geoCache[i].key !== key) holder._geoCache[i] = { key, geo: pieceGeometry(pc, false) };
+    const geo = holder._geoCache[i].geo;
+    const qtd = Math.max(1, parseInt(info.qtd, 10) || 1);
+    const lado = info.lado || "UN";
+    const qA = info.espelhar && LADO_OPOSTO[lado] ? Math.ceil(qtd / 2) : qtd;
+    const g = gravacaoDe(geo, pieceCode(ordem, info, lado, qA));
+    if (!g) return;
+    for (const st of g.strokes) {
+      ctx.beginPath();
+      st.forEach((p, j) => {
+        const X = (pc.box.x0 + p.x) * k, Y = (pc.box.y0 + geo.h - p.y) * k;
+        if (j) ctx.lineTo(X, Y); else ctx.moveTo(X, Y);
+      });
+      ctx.stroke();
+    }
+  });
+  ctx.restore();
 }
 
 function drawPieceNumbers(pcs) {
@@ -481,7 +556,8 @@ function drawPieceNumbers(pcs) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   pcs.forEach((pc, i) => {
-    const x = ((pc.box.x0 + pc.box.x1) / 2) * k, y = ((pc.box.y0 + pc.box.y1) / 2) * k;
+    // número no canto de cima à esquerda da peça (o meio fica livre para a prévia da gravação)
+    const x = pc.box.x0 * k, y = pc.box.y0 * k;
     ctx.fillStyle = "rgba(0,0,0,0.7)";
     ctx.beginPath(); ctx.arc(x, y, fs * 0.85, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#ffd400";
@@ -593,7 +669,7 @@ async function ordemPackage(items) {
   const body = "Cliente: " + (o.cliente || "-") + "\nVeículo: " + (carro || "-") + (o.obs ? "\nObs.: " + o.obs : "") +
     "\n\nArquivos de corte (" + cortes.length + " DXF, " + totalPecas + " peça(s) no total):\n" + (lines.join("\n") || "(nenhuma peça identificada)") +
     "\n\nNo anexo: pasta corte_dxf (um DXF por peça, em mm reais, contorno na camada CONTORNO" +
-    (cad.textoNoDxf !== false ? ", código na camada TEXTO_NAO_CORTAR" : "") + "), fotos corrigidas e resumo.csv." +
+    (cad.textoNoDxf !== false ? ", código gravado dentro de cada peça na camada GRAVACAO" : "") + "), fotos corrigidas e resumo.csv." +
     "\n\nGerado pelo MoldeFlat em " + dateStr + ".";
   const zipName = sanitizeCode(["moldes", codOf("clientes", o.cliente), codOf("marcas", o.marca), codOf("modelos", o.modelo), o.ano].filter(Boolean).join("_")).replace(/-/g, "_") + "_" + fileStamp(new Date()) + ".zip";
   const avisos = [];

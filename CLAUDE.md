@@ -52,7 +52,7 @@ Ordem dos scripts no `index.html` importa: `lib/cv.js`, `lib/aruco.js`, `lib/rib
 - Regra: quantidade >= 2 com lado LD/LE marca "espelhar" sozinho (dá para desmarcar); gera um DXF do lado escrito e outro espelhado para o lado oposto, quantidade dividida entre os dois.
 - Decisões do usuário: dados digitados/escolhidos no celular (sem IA/OCR); envio pelo celular (sem servidor); cadastros por enquanto no próprio aparelho (localStorage, exportar/importar .json); depois o app será ligado ao site/sistema da AllSets, que já tem os clientes — trocar loadCad()/saveCad().
 - Código: template configurável (CODE_TEMPLATE_DEFAULT). A AllSets JÁ TEM um padrão próprio — pendente o usuário mandar um exemplo para virar o padrão.
-- Pacote (e-mail e .zip): corte_dxf/<CODIGO>.dxf (um por peça, origem 0,0, código em texto na camada TEXTO_NAO_CORTAR, opcional), fotos/foto_NN.png, resumo.csv (; e BOM, abre no Excel). Assunto: cliente + veículo.
+- Pacote (e-mail e .zip): corte_dxf/<CODIGO>.dxf (um por peça, origem 0,0, código GRAVADO DENTRO da peça na camada GRAVACAO — web/gravacao.js: fonte de traço simples (linha única, não depende de fonte no CAM), tamanho/posição automáticos (maior bloco que cabe fora dos furos, horizontal ou vertical, 1–3 linhas, 80% do máximo, folga de meia letra, centralizado na parte mais folgada); se nem 2,5 mm cabe, vai embaixo da peça; prévia em magenta na imagem), fotos/foto_NN.png, resumo.csv (; e BOM, abre no Excel). Assunto: cliente + veículo.
 - O código é gerado na hora de enviar com a ordem ATUAL (dá para corrigir o carro depois das fotos).
 
 ## Pendências

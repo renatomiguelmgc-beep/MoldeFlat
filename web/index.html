@@ -89,7 +89,7 @@
       <label class="peca-field"><span>Modelos de vidro (Fabricante ; Modelo ; CÓDIGO)</span><textarea id="cad_vidroMod" class="cad-text" rows="3"></textarea></label>
       <label class="peca-field"><span>Formato do código</span><input id="cad_template" class="email-input" autocomplete="off" /></label>
       <p class="hint">Campos: {CLIENTE} {MARCA} {MODELO} {VERSAO} {ANO} {PECA} {LADO} {ESP} {QTD} {VFAB} {VMOD} {SEQ} {DATA}. Com hífen dentro da chave, ex. {-VERSAO}, o hífen só aparece quando o campo tem valor.</p>
-      <label class="vector-toggle"><input type="checkbox" id="cad_texto" /> Escrever o código dentro do DXF (camada TEXTO_NAO_CORTAR)</label>
+      <label class="vector-toggle"><input type="checkbox" id="cad_texto" /> Gravar o código dentro de cada peça (camada GRAVACAO, tamanho e posição automáticos)</label>
       <div class="result-actions">
         <button id="btnCadSalvar" class="btn btn-primary btn-sm" type="button">Salvar cadastros</button>
         <button id="btnCadPadrao" class="btn btn-ghost btn-sm" type="button">Formato padrão</button>
@@ -254,17 +254,18 @@
 
 <footer class="footer">
   <p>100% local no navegador — nenhuma foto é enviada a servidor algum. Ordem e cadastros ficam salvos neste aparelho.</p>
-  <p>versão 2026-11-28.3</p>
+  <p>versão 2026-11-28.4</p>
 </footer>
 
 </div>
 
-<script src="lib/cv.js?v=2026-11-28.3"></script>
-<script src="lib/aruco.js?v=2026-11-28.3"></script>
-<script src="lib/ribbon.js?v=2026-11-28.3"></script>
-<script src="app.js?v=2026-11-28.3"></script>
-<script src="ordem.js?v=2026-11-28.3"></script>
-<script src="firebase-config.js?v=2026-11-28.3"></script>
-<script src="auth.js?v=2026-11-28.3"></script>
+<script src="lib/cv.js?v=2026-11-28.4"></script>
+<script src="lib/aruco.js?v=2026-11-28.4"></script>
+<script src="lib/ribbon.js?v=2026-11-28.4"></script>
+<script src="app.js?v=2026-11-28.4"></script>
+<script src="gravacao.js?v=2026-11-28.4"></script>
+<script src="ordem.js?v=2026-11-28.4"></script>
+<script src="firebase-config.js?v=2026-11-28.4"></script>
+<script src="auth.js?v=2026-11-28.4"></script>
 </body>
 </html>
