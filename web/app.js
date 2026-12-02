@@ -20,7 +20,7 @@
  * Configuração / estado
  * ------------------------------------------------------------------ */
 
-const APP_VERSION = "2026-12-02.2";
+const APP_VERSION = "2026-12-02.3";
 const DETECT_MAX_SIDE = 1400;   // 1a tentativa de detecção (rápida); se faltar marcador, tenta resoluções maiores
 const OUTPUT_TARGET_LONG = 2400; // lado maior da imagem retificada final (qualidade x tamanho de arquivo)
 const LEGEND_HEIGHT_MM = 25;     // faixa extra no rodapé da imagem final para a régua de escala
@@ -3182,6 +3182,7 @@ const vectorShow = el("vectorShow");
 const vectorWindows = el("vectorWindows");
 const vectorInk = el("vectorInk");
 const vectorSym = el("vectorSym");
+const vectorRegul = el("vectorRegul");
 const vectorOverlay = el("vectorOverlay");
 const btnDxf = el("btnDxf");
 const btnSvg = el("btnSvg");
@@ -3201,6 +3202,7 @@ bindFlag(vectorToggle, "moldeflat_vector_auto", rerunVector);
 bindFlag(vectorInk, "moldeflat_vector_ink", rerunVector);
 const rebuildView = () => { if (currentResult && currentResult.vectorRaw) currentResult.vectorPromise = buildVectorView(currentResult); };
 bindFlag(vectorWindows, "moldeflat_vector_windows", rebuildView);
+bindFlag(vectorRegul, "moldeflat_vector_regul", rebuildView);
 try { const sv = localStorage.getItem("moldeflat_vector_sym"); if (sv) vectorSym.value = sv; } catch (e) { /* padrão */ }
 vectorSym.addEventListener("change", () => {
   try { localStorage.setItem("moldeflat_vector_sym", vectorSym.value); } catch (e) { /* ok */ }
@@ -3301,6 +3303,30 @@ async function runVectorization(holder) {
   holder.symAxes = {};
   holder.symCache = new Map();
   await buildVectorView(holder);
+}
+
+// Geometria "estilo João" (regularizar.js, port do Regularize.cs do ALLCAD): contorno em retas + arcos de
+// raio redondo + R3 nos cantos; recorte retangular vira retângulo perfeito; furo vai para Ø8/10/12/13/16.
+// Se o resultado se afastar mais de REGUL_MAX_DEV_MM do contorno traçado, mantém o original (nunca perde medida).
+const REGUL_MAX_DEV_MM = 4;
+function regularizarLoops(loops) {
+  const st = { pecas: 0, linhas: 0, arcos: 0, r2: 0, semRaio: 0, retangulos: 0, furosAjustados: 0, mantidas: 0, devMax: 0 };
+  const out = loops.map((l) => {
+    if (l.circle) {
+      const d = 2 * l.circle.r, nd = Regularizar.furoPadrao(d);
+      if (Math.abs(nd - d) > 0.05) { st.furosAjustados++; return Object.assign({}, l, { circle: { cx: l.circle.cx, cy: l.circle.cy, r: nd / 2 }, regul: { furoD: nd, furoMedido: d } }); }
+      return l;
+    }
+    const dense = l.raw && l.raw.length > 8 ? l.raw : expandLoop(l.pts, 24);
+    let r = null;
+    try { r = l.hole ? Regularizar.regularizarRecorte(dense) : Regularizar.regularizarContorno(dense); } catch (e) { r = null; }
+    if (!r || r.devMax > REGUL_MAX_DEV_MM) { st.mantidas++; return l; }
+    st.devMax = Math.max(st.devMax, r.devMax);
+    if (l.hole) { if (r.retangulo) st.retangulos++; }
+    else { st.pecas++; st.linhas += r.linhas; st.arcos += r.arcos; st.r2 += r.smallFillets; st.semRaio += r.sharpLeft; }
+    return Object.assign({}, l, { pts: r.pts, regul: { dev: r.devMax, retangulo: !!r.retangulo, semRaio: r.sharpLeft || 0 } });
+  });
+  return { loops: out, st };
 }
 
 // O quadro tem o logo + "MoldeFlat / tamanho" impressos no CENTRO (generate_mat.js). Quando nenhuma
@@ -3425,6 +3451,10 @@ async function buildVectorView(holder) {
       axes.push({ cx: ca.axis.cx, cy: ca.axis.cy, ux: ca.axis.ux, uy: ca.axis.uy, len: Math.hypot(mxx - mnx, mxy - mny) / 2 + 15 });
     }
   }
+  let regul = null;
+  if (vectorRegul.checked && typeof Regularizar !== "undefined") {
+    try { regul = regularizarLoops(loops); loops = regul.loops; } catch (e) { regul = null; }
+  }
   const view = { loops, lines: vectorInk.checked ? (raw.lines || []) : [], axes };
   view.dxf = vectorToDXF(view, outH / pxPerMm);
   view.svg = vectorToSVG(view, outW / pxPerMm, outH / pxPerMm);
@@ -3442,12 +3472,19 @@ async function buildVectorView(holder) {
     const dense = expandLoop(l.pts, 10);
     const xs = dense.map((p) => p.x), ys = dense.map((p) => p.y);
     dims.push("Peça " + (dims.length + 1) + ": " + fmt(Math.max(...xs) - Math.min(...xs)) + " x " + fmt(Math.max(...ys) - Math.min(...ys)) + " mm" + (notes.get(i) ? " · " + notes.get(i) : "") +
+      (l.regul && l.regul.dev != null ? " · estilo João (desvio máx " + fmt(l.regul.dev) + " mm" + (l.regul.semRaio ? ", " + l.regul.semRaio + " canto(s) sem raio" : "") + ")" : "") +
       (crossesMatLogo(l, holder.geo.profile) ? " · ATENÇÃO: a borda desta peça passa em cima do logo do centro do quadro e pode ter um dente de 1–2 mm ali — confira, ou mude a peça de lugar (cobrindo o logo inteiro ou longe dele)" : ""));
   });
   vectorInfo.textContent =
     outer.length + " peça(s), uma linha fechada cada" + (holes ? ", " + holes + " furo(s)" : "") +
     (arcCount ? ", " + arcCount + " arco(s)" : "") + (view.lines.length ? ", " + view.lines.length + " linha(s) de caneta" : "") + " · " + nodes + " nós no total\n" +
-    dims.join("\n") + (logoOut.dropped ? "\n(O logo impresso no centro do quadro foi ignorado.)" : "") + "\nConfira o desenho verde sobre a imagem antes de mandar cortar." +
+    dims.join("\n") +
+    (regul && (regul.st.pecas || regul.st.furosAjustados || regul.st.mantidas)
+      ? "\nGeometria estilo João: " + regul.st.pecas + " peça(s) em " + regul.st.linhas + " reta(s) + " + regul.st.arcos + " arco(s), R3 nos cantos" +
+        (regul.st.r2 ? " (R2 em " + regul.st.r2 + ")" : "") + (regul.st.semRaio ? ", " + regul.st.semRaio + " canto(s) SEM raio (confira)" : "") +
+        (regul.st.retangulos ? ", " + regul.st.retangulos + " recorte(s) retangular(es)" : "") + (regul.st.furosAjustados ? ", " + regul.st.furosAjustados + " furo(s) no diâmetro padrão" : "") +
+        (regul.st.mantidas ? ", " + regul.st.mantidas + " contorno(s) mantido(s) como traçado (a regularização se afastaria demais)" : "") + "."
+      : "") + (logoOut.dropped ? "\n(O logo impresso no centro do quadro foi ignorado.)" : "") + "\nConfira o desenho verde sobre a imagem antes de mandar cortar." +
     (axes.length ? " Linha azul tracejada = eixo de simetria." : "") +
     (holder.vecNote || "") + (holder.vecSeconds != null ? " (vetorizado em " + holder.vecSeconds.toFixed(1).replace(".", ",") + " s)" : "");
   vectorActions.classList.remove("hidden");
