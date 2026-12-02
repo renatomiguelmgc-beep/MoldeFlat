@@ -1,3 +1,6 @@
 node_modules/
 web/mats/*.png
 *.log
+
+# Material de referencia vindo do ALLCAD (pendrive): NUNCA subir para o GitHub (repositorio publico)
+ALLCAD_importado/

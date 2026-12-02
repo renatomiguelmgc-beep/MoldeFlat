@@ -15,38 +15,73 @@
 const CAD_KEY = "moldeflat_cadastros_v1";
 const ORDEM_KEY = "moldeflat_ordem_v1";
 
-// Formato do código. Tokens: {CLIENTE} {MARCA} {MODELO} {VERSAO} {ANO} {PECA} {LADO} {ESP} {QTD}
-// {VFAB} {VMOD} {SEQ} {DATA}. Com hífen dentro da chave ({-VERSAO}) o hífen só entra se houver valor.
-const CODE_TEMPLATE_DEFAULT = "{MARCA}-{MODELO}{-VERSAO}-{ANO}-{PECA}-{LADO}-{ESP}MM{-VFAB}{-VMOD}-Q{QTD}";
+// Formato do código (padrão AllSets, do ALLCAD):  <PREFIXO> <ESP×10> <NN><PEÇA><L|R> 00
+//   ex.: ATTOA826 25 01COAL 00   (NN segue a ordem da lista de peças; L/R só quando a peça é par)
+// Campos: {PREFIXO} {ESP10} {NN} {PECA} {LR} {CLIENTE} {MARCA} {MODELO} {VERSAO} {ANO} {LADO} {ESP} {QTD}
+// {VFAB} {VMOD} {VMED} {SEQ} {DATA}. Com hífen dentro da chave ({-VERSAO}) o hífen só entra se houver valor.
+const CODE_TEMPLATE_DEFAULT = "{PREFIXO} {ESP10} {NN}{PECA}{LR} 00";
+// suporte de vidro: <PREFIXO> 10 <NN>SV<D|T><L|R> 00 <16|22> - <MARCA>
+const CODE_TEMPLATE_VIDRO_DEFAULT = "{PREFIXO} 10 {NN}{PECA}{LR} 00 {VMED} - {VFAB}";
+const CODE_TEMPLATE_ANTIGOS = ["{MARCA}-{MODELO}{-VERSAO}-{ANO}-{PECA}-{LADO}-{ESP}MM{-VFAB}{-VMOD}-Q{QTD}"];
 
 const CAD_DEFAULT = {
   clientes: [],   // { nome, cod, email }
   marcas: [],     // { nome, cod }
   modelos: [],    // { marca, nome, cod }
   versoes: [],    // { nome, cod }
-  pecas: [],      // { nome, cod }
+  pecas: [],      // { nome, cod, lados: "LR"|"U", esp: "2.5", ordem: "7" }
   vidroFab: [],   // { nome, cod }
   vidroMod: [],   // { fab, nome, cod }
   template: CODE_TEMPLATE_DEFAULT,
+  templateVidro: CODE_TEMPLATE_VIDRO_DEFAULT,
   textoNoDxf: true,
+  padroesAllsets: "",
 };
 
+// L = lado do molde (Diego sempre tira o molde do lado ESQUERDO); R = o espelho
 const LADOS = [
-  { v: "LD", nome: "Lado direito (LD)" },
-  { v: "LE", nome: "Lado esquerdo (LE)" },
-  { v: "UN", nome: "Único / central" },
+  { v: "L", nome: "Esquerdo (L) — o do molde" },
+  { v: "R", nome: "Direito (R)" },
+  { v: "U", nome: "Único / central" },
 ];
-const LADO_OPOSTO = { LD: "LE", LE: "LD" };
+const LADO_OPOSTO = { L: "R", R: "L" };
+// aceita os valores antigos (LD/LE/UN) de fotos já guardadas
+const normLado = (l) => (l === "LD" ? "R" : l === "LE" ? "L" : l === "UN" ? "U" : l || "");
+const ladoCod = (l) => { l = normLado(l); return l === "L" || l === "R" ? l : ""; };
 
 /* ---------------- cadastros ---------------- */
 
-let cad = loadCad();
+let cad = null; // carregado logo abaixo, depois dos helpers (norm, autoCod)
 function loadCad() {
+  let c = null;
   try {
     const j = JSON.parse(localStorage.getItem(CAD_KEY) || "null");
-    if (j && typeof j === "object") return Object.assign({}, CAD_DEFAULT, j);
+    if (j && typeof j === "object") c = Object.assign({}, CAD_DEFAULT, j);
   } catch (e) { /* sem memória */ }
-  return JSON.parse(JSON.stringify(CAD_DEFAULT));
+  if (!c) c = JSON.parse(JSON.stringify(CAD_DEFAULT));
+  if (CODE_TEMPLATE_ANTIGOS.includes(c.template)) c.template = CODE_TEMPLATE_DEFAULT;
+  if (!c.templateVidro) c.templateVidro = CODE_TEMPLATE_VIDRO_DEFAULT;
+  if (!c.padroesAllsets) mesclarPadroesAllsets(c);
+  return c;
+}
+// junta a lista oficial da AllSets (peças e vidros) ao cadastro sem apagar nada do que já existe
+function mesclarPadroesAllsets(c) {
+  if (typeof ALLSETS_PECAS === "undefined") return 0;
+  const tem = (list, nome, extra) => c[list].some((it) => norm(it.nome) === norm(nome) && (!extra || norm(it.fab) === norm(extra)));
+  let n = 0;
+  for (const p of ALLSETS_PECAS) {
+    if (!tem("pecas", p.nome)) { c.pecas.push({ nome: p.nome, cod: p.cod, lados: p.lados, esp: p.esp, ordem: String(p.ordem) }); n++; }
+    else {
+      const it = c.pecas.find((x) => norm(x.nome) === norm(p.nome));
+      if (!it.lados) it.lados = p.lados;
+      if (!it.esp) it.esp = p.esp;
+      if (!it.ordem) it.ordem = String(p.ordem);
+    }
+  }
+  for (const f of ALLSETS_VIDRO_FAB) if (!tem("vidroFab", f)) { c.vidroFab.push({ nome: f, cod: autoCod(f) }); n++; }
+  for (const m of ALLSETS_VIDRO_MOD) if (!tem("vidroMod", m.nome, m.fab)) { c.vidroMod.push({ fab: m.fab, nome: m.nome, cod: autoCod(m.nome) }); n++; }
+  c.padroesAllsets = "2026-12-02";
+  return n;
 }
 function saveCad() {
   try { localStorage.setItem(CAD_KEY, JSON.stringify(cad)); } catch (e) { /* ok */ }
@@ -56,6 +91,7 @@ const semAcento = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, ""
 const norm = (s) => semAcento(s).trim().toUpperCase().replace(/\s+/g, " ");
 // código automático quando o item não tem código cadastrado
 const autoCod = (s) => semAcento(s).toUpperCase().replace(/[^A-Z0-9.,]+/g, "").replace(",", ".");
+cad = loadCad();
 
 function findItem(list, nome, extra) {
   const n = norm(nome);
@@ -79,7 +115,7 @@ const CAD_TEXT = {
   marcas: { cols: ["nome", "cod"], help: "Marca ; CÓDIGO" },
   modelos: { cols: ["marca", "nome", "cod"], help: "Marca ; Modelo ; CÓDIGO" },
   versoes: { cols: ["nome", "cod"], help: "Versão ; CÓDIGO" },
-  pecas: { cols: ["nome", "cod"], help: "Nome da peça ; CÓDIGO" },
+  pecas: { cols: ["nome", "cod", "lados", "esp", "ordem"], help: "Nome da peça ; CÓDIGO ; LR (par) ou U (única) ; espessura mm ; nº na lista" },
   vidroFab: { cols: ["nome", "cod"], help: "Fabricante do vidro ; CÓDIGO" },
   vidroMod: { cols: ["fab", "nome", "cod"], help: "Fabricante ; Modelo do vidro ; CÓDIGO" },
 };
@@ -97,7 +133,7 @@ function textToList(k, text) {
 
 /* ---------------- ordem atual ---------------- */
 
-const ORDEM_CAMPOS = ["cliente", "marca", "modelo", "versao", "ano", "obs"];
+const ORDEM_CAMPOS = ["cliente", "marca", "modelo", "versao", "ano", "prefixo", "nInicial", "obs"];
 let ordem = {};
 try { ordem = JSON.parse(localStorage.getItem(ORDEM_KEY) || "{}") || {}; } catch (e) { ordem = {}; }
 const saveOrdem = () => { try { localStorage.setItem(ORDEM_KEY, JSON.stringify(ordem)); } catch (e) { /* ok */ } };
@@ -105,35 +141,59 @@ const saveOrdem = () => { try { localStorage.setItem(ORDEM_KEY, JSON.stringify(o
 /* ---------------- código da peça ---------------- */
 
 function sanitizeCode(s) {
-  return semAcento(s).toUpperCase().replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, "").replace(/-{2,}/g, "-").replace(/^-|-$/g, "");
+  return semAcento(s).toUpperCase().replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").replace(/-{2,}/g, "-").replace(/^[-\s]+|[-\s]+$/g, "");
 }
 function espStr(v) {
   const s = String(v || "").trim().replace(",", ".");
   return s ? s.replace(/\.0+$/, "") : "";
 }
+// espessura × 10: 2,5 -> 25 · 2 -> 20 · 1 -> 10
+function espDez(v) {
+  const n = parseFloat(String(v || "").replace(",", "."));
+  return isFinite(n) && n > 0 ? String(Math.round(n * 10)) : "";
+}
+// prefixo do carro: o digitado, ou (código do modelo + 2 últimos dígitos do ano), ou CARRO26 sem carro
+function prefixoCarro(o) {
+  const dig = String(o.prefixo || "").trim();
+  if (dig) return sanitizeCode(dig).replace(/ /g, "");
+  const ano = String(o.ano || "").match(/(\d{4})/);
+  const yy = ano ? ano[1].slice(2) : "26";
+  const mod = String(o.modelo || "").trim();
+  if (!mod) return "CARRO" + yy;
+  return (codOf("modelos", mod, o.marca ? { marca: o.marca } : null) || codOf("modelos", mod) || autoCod(mod)) + yy;
+}
 function pieceCode(o, info, lado, qtd, seq) {
+  const L = normLado(lado);
   const tok = {
+    PREFIXO: prefixoCarro(o),
+    ESP10: espDez(info.esp),
+    NN: seq != null ? String(seq).padStart(2, "0") : "NN",
+    PECA: codOf("pecas", info.peca),
+    LR: ladoCod(L),
     CLIENTE: codOf("clientes", o.cliente),
     MARCA: codOf("marcas", o.marca),
     MODELO: codOf("modelos", o.modelo, o.marca ? { marca: o.marca } : null) || codOf("modelos", o.modelo),
     VERSAO: codOf("versoes", o.versao),
     ANO: String(o.ano || "").trim().replace(/\s+/g, ""),
-    PECA: codOf("pecas", info.peca),
-    LADO: lado || "",
+    LADO: L,
     ESP: espStr(info.esp),
     QTD: qtd != null ? String(qtd) : "",
     VFAB: info.vidro ? codOf("vidroFab", info.vfab) : "",
-    VMOD: info.vidro ? codOf("vidroMod", info.vmod, info.vfab ? { fab: info.vfab } : null) || (info.vidro ? autoCod(info.vmod) : "") : "",
+    VMOD: info.vidro ? codOf("vidroMod", info.vmod, info.vfab ? { fab: info.vfab } : null) || (info.vmod ? autoCod(info.vmod) : "") : "",
+    VMED: info.vidro ? espStr(info.vmed) : "",
     SEQ: seq != null ? String(seq).padStart(2, "0") : "",
     DATA: fileStamp(new Date()).slice(0, 8),
   };
-  const out = String(cad.template || CODE_TEMPLATE_DEFAULT).replace(/\{(-?)([A-Z]+)\}/g, (m, dash, k) => {
+  const vazioOk = { LR: 1, LADO: 1, VFAB: 1, VMOD: 1, VMED: 1 };
+  const tpl = info.vidro ? (cad.templateVidro || CODE_TEMPLATE_VIDRO_DEFAULT) : (cad.template || CODE_TEMPLATE_DEFAULT);
+  const out = String(tpl).replace(/\{(-?)([A-Z0-9]+)\}/g, (m, dash, k) => {
     if (!(k in tok)) return m;
     const v = tok[k];
     if (dash) return v ? "-" + v : "";
-    return v || "X";
+    return v || (vazioOk[k] ? "" : "X");
   });
-  return sanitizeCode(out);
+  // com a medida do vidro ou o fabricante vazios, o " - " / espaço sobrando sai
+  return sanitizeCode(out.replace(/\s+-\s*$/, "").replace(/\s{2,}/g, " "));
 }
 
 /* ---------------- peças de uma foto ---------------- */
@@ -223,28 +283,39 @@ function addGravacaoLayer(dxf, L) {
     .replace(/0\nENDSEC\n0\nEOF\n$/, () => L.join("\n") + "\n0\nENDSEC\n0\nEOF\n");
 }
 
-// Arquivos de corte de uma foto: um DXF por peça (e o espelho, quando pedido). seq0 = numeração inicial.
-function exportPieces(pieces, o, seq0) {
+// Numeração do padrão AllSets: o NN segue a ORDEM DA LISTA de peças do carro (todas as fotos juntas) e
+// o L e o R da mesma peça ficam consecutivos (…12COBL, 13COBR). Começa em "Nº inicial" da ordem.
+function ordemNaLista(nome) {
+  const it = findItem("pecas", nome);
+  const n = it ? parseInt(it.ordem, 10) : NaN;
+  return isFinite(n) ? n : 999;
+}
+// all: [{ fi (foto), i (peça na foto), p: { info, geo, geoMirror } }]
+function exportarTodas(all, o) {
+  const itens = all.filter((x) => !(x.p.info || {}).ignorar).map((x, k) => Object.assign({ k }, x));
+  itens.sort((a, b) => ordemNaLista(a.p.info.peca) - ordemNaLista(b.p.info.peca) || a.fi - b.fi || a.i - b.i);
+  let seq = parseInt(o.nInicial, 10);
+  if (!isFinite(seq) || seq < 1) seq = 1;
   const out = [];
-  let seq = seq0 || 1;
-  pieces.forEach((p, i) => {
-    const info = p.info || {};
-    if (info.ignorar) return;
+  for (const x of itens) {
+    const info = x.p.info || {};
     const qtd = Math.max(1, parseInt(info.qtd, 10) || 1);
-    const lado = info.lado || "UN";
+    const lado = normLado(info.lado) || "U";
     const espelha = !!info.espelhar && !!LADO_OPOSTO[lado];
     const qA = espelha ? Math.ceil(qtd / 2) : qtd;
-    const codeA = pieceCode(o, info, lado, qA, seq);
-    out.push({ code: codeA, dxf: dxfWithText(p.geo, codeA), info, lado, qtd: qA, espelhoDe: "", num: i + 1, w: p.geo.w, h: p.geo.h });
-    seq++;
-    if (espelha) {
-      const qB = Math.max(1, qtd - qA);
-      const ladoB = LADO_OPOSTO[lado];
-      const codeB = pieceCode(o, info, ladoB, qB, seq);
-      out.push({ code: codeB, dxf: dxfWithText(p.geoMirror, codeB), info, lado: ladoB, qtd: qB, espelhoDe: codeA, num: i + 1, w: p.geo.w, h: p.geo.h });
-      seq++;
+    const par = [{ geo: x.p.geo, lado, qtd: qA, doFoto: true }];
+    if (espelha) par.push({ geo: x.p.geoMirror, lado: LADO_OPOSTO[lado], qtd: Math.max(1, qtd - qA), doFoto: false });
+    par.sort((a, b) => (a.lado === "L" ? 0 : 1) - (b.lado === "L" ? 0 : 1)); // L antes de R
+    const feitos = par.map((e) => {
+      const code = pieceCode(o, info, e.lado, e.qtd, seq++);
+      return { code, dxf: dxfWithText(e.geo, code), info, lado: e.lado, qtd: e.qtd, espelhoDe: "", doFoto: e.doFoto, fi: x.fi, num: x.i + 1, w: x.p.geo.w, h: x.p.geo.h };
+    });
+    if (feitos.length === 2) {
+      const orig = feitos.find((f) => f.doFoto);
+      feitos.forEach((f) => { if (!f.doFoto) f.espelhoDe = orig.code; });
     }
-  });
+    out.push(...feitos);
+  }
   // códigos repetidos (mesma peça fotografada duas vezes): numera
   const seen = {};
   for (const f of out) {
@@ -280,6 +351,7 @@ function refreshDatalists() {
   fillDatalist("dl_pecas", cad.pecas.map((c) => c.nome));
   fillDatalist("dl_vfab", cad.vidroFab.map((c) => c.nome));
   fillDatalist("dl_vmod", cad.vidroMod.map((c) => c.nome));
+  fillDatalist("dl_vmed", ["15", "16", "20", "21", "22"]);
 }
 
 function clienteEmail() {
@@ -296,7 +368,8 @@ function applyClienteEmail() {
 function renderOrdemResumo() {
   const carro = [ordem.marca, ordem.modelo, ordem.versao, ordem.ano].filter(Boolean).join(" ");
   const falta = ["cliente", "marca", "modelo", "ano"].filter((k) => !String(ordem[k] || "").trim());
-  ordemResumo.textContent = (ordem.cliente || "(sem cliente)") + " · " + (carro || "(sem veículo)") +
+  if (ordemEls.prefixo) ordemEls.prefixo.placeholder = prefixoCarro(Object.assign({}, ordem, { prefixo: "" })) + " (automático)";
+  ordemResumo.textContent = (ordem.cliente || "(sem cliente)") + " · " + (carro || "(sem veículo)") + "\nPrefixo do código: " + prefixoCarro(ordem) +
     (clienteEmail() ? "\nE-mail do cliente: " + clienteEmail() : "") +
     (falta.length ? "\nFalta preencher: " + falta.join(", ") + "." : "");
   ordemResumo.classList.toggle("ordem-falta", falta.length > 0);
@@ -352,11 +425,13 @@ const cadStatus = el("cadStatus");
 function renderCad() {
   Object.keys(CAD_TEXT).forEach((k) => { if (cadTextareas[k]) cadTextareas[k].value = listToText(k); });
   cadTemplate.value = cad.template || CODE_TEMPLATE_DEFAULT;
+  if (el("cad_templateVidro")) el("cad_templateVidro").value = cad.templateVidro || CODE_TEMPLATE_VIDRO_DEFAULT;
   cadTexto.checked = cad.textoNoDxf !== false;
 }
 el("btnCadSalvar").addEventListener("click", () => {
   Object.keys(CAD_TEXT).forEach((k) => { if (cadTextareas[k]) cad[k] = textToList(k, cadTextareas[k].value); });
   cad.template = cadTemplate.value.trim() || CODE_TEMPLATE_DEFAULT;
+  if (el("cad_templateVidro")) cad.templateVidro = el("cad_templateVidro").value.trim() || CODE_TEMPLATE_VIDRO_DEFAULT;
   cad.textoNoDxf = cadTexto.checked;
   saveCad();
   renderCad();
@@ -368,7 +443,12 @@ el("btnCadSalvar").addEventListener("click", () => {
     Object.assign({ marca: "Toyota", modelo: "Hilux", ano: "2024" }, ordem),
     { peca: "Porta dianteira", esp: "21", vidro: true, vfab: "Fabricante", vmod: "X1" }, "LD", 1, 1);
 });
-el("btnCadPadrao").addEventListener("click", () => { cadTemplate.value = CODE_TEMPLATE_DEFAULT; });
+el("btnCadPadrao").addEventListener("click", () => { cadTemplate.value = CODE_TEMPLATE_DEFAULT; if (el("cad_templateVidro")) el("cad_templateVidro").value = CODE_TEMPLATE_VIDRO_DEFAULT; });
+el("btnCadAllsets").addEventListener("click", () => {
+  const n = mesclarPadroesAllsets(cad);
+  saveCad(); renderCad(); refreshDatalists();
+  cadStatus.textContent = n ? n + " item(ns) da lista oficial da AllSets adicionados (peças e vidros)." : "A lista oficial da AllSets já estava toda no cadastro.";
+});
 el("btnCadExportar").addEventListener("click", () => {
   triggerDownload(new Blob([JSON.stringify(cad, null, 2)], { type: "application/json" }), "moldeflat_cadastros_" + fileStamp(new Date()) + ".json");
 });
@@ -400,7 +480,7 @@ const pecasResumo = el("pecasResumo");
 const pecaSheet = el("pecaSheet");
 const sheetBody = el("sheetBody");
 const sheetTitle = el("sheetTitle");
-const ESP_COMUNS = ["3", "6", "8", "10", "12", "15", "18", "21", "25", "30", "38", "41", "45"];
+const ESP_COMUNS = ["1", "2", "2.5"];
 
 // peças da foto (geometria em cache: o mesmo objeto enquanto o desenho não muda)
 function pieceCaches(holder) {
@@ -417,7 +497,7 @@ function piecesFromHolder(holder) {
   if (!holder || !holder.vector) return [];
   if (!holder.pieceInfo) holder.pieceInfo = [];
   return pieceCaches(holder).map((pc, i) => {
-    if (!holder.pieceInfo[i]) holder.pieceInfo[i] = { peca: "", esp: "", lado: "", qtd: "1", espelhar: false, vidro: false, vfab: "", vmod: "", ignorar: false, espelharAuto: true };
+    if (!holder.pieceInfo[i]) holder.pieceInfo[i] = { peca: "", esp: "", lado: "", qtd: "1", espelhar: false, vidro: false, vfab: "", vmod: "", vmed: "", ignorar: false, espelharAuto: true };
     return { pc, info: holder.pieceInfo[i] };
   });
 }
@@ -431,7 +511,7 @@ function geoCached(holder, i, pc) {
 function infoPreview(info, o) {
   if (info.ignorar) return "Ignorada (não vai para o corte).";
   const qtd = Math.max(1, parseInt(info.qtd, 10) || 1);
-  const lado = info.lado || "UN";
+  const lado = normLado(info.lado) || "U";
   const espelha = info.espelhar && LADO_OPOSTO[lado];
   const qA = espelha ? Math.ceil(qtd / 2) : qtd;
   let t = pieceCode(o, info, lado, qA);
@@ -469,7 +549,7 @@ function gravacaoFotoStrokes(holder) {
     if (info.ignorar) return;
     const geo = geoCached(holder, i, pc);
     const qtd = Math.max(1, parseInt(info.qtd, 10) || 1);
-    const lado = info.lado || "UN";
+    const lado = normLado(info.lado) || "U";
     const qA = info.espelhar && LADO_OPOSTO[lado] ? Math.ceil(qtd / 2) : qtd;
     const g = gravacaoDe(geo, pieceCode(ordem, info, lado, qA));
     if (!g) return;
@@ -583,7 +663,7 @@ function buildPieceForm(holder, i, pc, info) {
   lado.className = "peca-select";
   const op0 = document.createElement("option"); op0.value = ""; op0.textContent = "— escolher —"; lado.appendChild(op0);
   LADOS.forEach((l) => { const op = document.createElement("option"); op.value = l.v; op.textContent = l.nome; lado.appendChild(op); });
-  lado.value = info.lado;
+  lado.value = normLado(info.lado);
   const qtd = document.createElement("input");
   qtd.className = "email-input"; qtd.type = "number"; qtd.min = "1"; qtd.step = "1"; qtd.inputMode = "numeric"; qtd.value = info.qtd;
 
@@ -600,7 +680,9 @@ function buildPieceForm(holder, i, pc, info) {
   vmod.className = "email-input"; vmod.setAttribute("list", "dl_vmod"); vmod.placeholder = "modelo do vidro"; vmod.value = info.vmod;
   const vidBox = document.createElement("div");
   vidBox.className = "peca-grid";
-  vidBox.append(mkField("Fabricante do vidro", vfab), mkField("Modelo do vidro", vmod));
+  const vmed = document.createElement("input");
+  vmed.className = "email-input"; vmed.setAttribute("list", "dl_vmed"); vmed.inputMode = "decimal"; vmed.placeholder = "ex.: 16 ou 22"; vmed.value = info.vmed || ""; vmed.autocomplete = "off";
+  vidBox.append(mkField("Fabricante do vidro", vfab), mkField("Modelo do vidro", vmod), mkField("Medida do vidro (mm)", vmed));
 
   const grid = document.createElement("div");
   grid.className = "peca-grid";
@@ -613,17 +695,25 @@ function buildPieceForm(holder, i, pc, info) {
 
   const sync = () => {
     info.peca = nome.value; info.esp = esp.value; info.lado = lado.value; info.qtd = qtd.value;
-    info.vidro = vid.checked; info.vfab = vfab.value; info.vmod = vmod.value; info.ignorar = ign.checked;
+    info.vidro = vid.checked; info.vfab = vfab.value; info.vmod = vmod.value; info.vmed = vmed.value; info.ignorar = ign.checked;
     // regra: 2 ou mais peças com lado definido => espelha para o outro lado (dá pra desmarcar)
-    if (info.espelharAuto) espel.checked = (parseInt(info.qtd, 10) || 1) >= 2 && !!LADO_OPOSTO[info.lado];
+    if (info.espelharAuto) espel.checked = (parseInt(info.qtd, 10) || 1) >= 2 && !!LADO_OPOSTO[normLado(info.lado)];
     info.espelhar = espel.checked;
-    espel.disabled = !LADO_OPOSTO[info.lado];
+    espel.disabled = !LADO_OPOSTO[normLado(info.lado)];
     vidBox.classList.toggle("hidden", !info.vidro);
     card.classList.toggle("peca-ignorada", info.ignorar);
     code.textContent = infoPreview(info, ordem);
   };
   const changed = () => { sync(); renderSummary(holder); scheduleGravacaoPreview(); };
-  [nome, esp, qtd, vfab, vmod].forEach((x) => x.addEventListener("input", changed));
+  // escolheu uma peça da lista oficial: já sugere o lado (L se for par, único se for única) e a espessura
+  const daLista = () => {
+    const it = findItem("pecas", nome.value);
+    if (!it) return;
+    if (!lado.value) lado.value = it.lados === "U" ? "U" : it.lados === "LR" ? "L" : "";
+    if (!String(esp.value).trim() && it.esp) esp.value = it.esp;
+  };
+  nome.addEventListener("input", () => { daLista(); changed(); });
+  [esp, qtd, vfab, vmod, vmed].forEach((x) => x.addEventListener("input", changed));
   [lado, vid, ign].forEach((x) => x.addEventListener("change", changed));
   espel.addEventListener("change", () => { info.espelharAuto = false; info.espelhar = espel.checked; changed(); });
 
@@ -794,32 +884,28 @@ async function ordemPackage(items) {
   learnOrdem();
   const o = ordem;
   const files = [];
-  const rows = [["codigo", "cliente", "marca", "modelo", "versao", "ano", "peca", "lado", "espessura_mm", "quantidade", "vidro_fabricante", "vidro_modelo", "espelho_de", "foto", "peca_na_foto", "largura_mm", "altura_mm"]];
-  const cortes = [];
-  let seq = 1, semDados = 0;
+  const rows = [["codigo", "cliente", "marca", "modelo", "versao", "ano", "peca", "lado", "espessura_mm", "quantidade", "vidro_fabricante", "vidro_modelo", "vidro_medida_mm", "espelho_de", "foto", "peca_na_foto", "largura_mm", "altura_mm"]];
+  const fotoNomes = [];
+  const all = [];
   for (let fi = 0; fi < items.length; fi++) {
     const it = items[fi];
     const foto = await fotoJpeg(it.blob);
     const fotoNome = "foto_" + String(fi + 1).padStart(2, "0") + "." + foto.ext;
+    fotoNomes.push(fotoNome);
     files.push({ name: "fotos/" + fotoNome, blob: foto.blob });
-    if (it.pieces && it.pieces.length) {
-      const exp = exportPieces(it.pieces, o, seq);
-      seq += exp.length;
-      for (const f of exp) {
-        const usado = new Set(cortes.map((c) => c.code));
-        let code = f.code, n = 2;
-        while (usado.has(code)) code = f.code + "_" + n++;
-        f.code = code;
-        cortes.push(f);
-        files.push({ name: "corte_dxf/" + code + ".dxf", blob: new Blob([f.dxf]) });
-        if (!f.info.peca || !f.info.esp || !f.info.lado) semDados++;
-        rows.push([code, o.cliente, o.marca, o.modelo, o.versao, o.ano, f.info.peca, f.lado, espStr(f.info.esp), f.qtd,
-          f.info.vidro ? f.info.vfab : "", f.info.vidro ? f.info.vmod : "", f.espelhoDe, fotoNome, f.num, f.w.toFixed(1), f.h.toFixed(1)]);
-      }
-    } else if (it.dxf) {
+    if (it.pieces && it.pieces.length) it.pieces.forEach((p, i) => all.push({ fi, i, p }));
+    else if (it.dxf) {
       // foto sem divisão por peça (vetorização antiga): manda o desenho inteiro
       files.push({ name: "corte_dxf/" + fotoNome.replace(/\.(png|jpg)$/, "_completo.dxf"), blob: new Blob([it.dxf]) });
     }
+  }
+  const cortes = exportarTodas(all, o);
+  let semDados = 0;
+  for (const f of cortes) {
+    files.push({ name: "corte_dxf/" + f.code + ".dxf", blob: new Blob([f.dxf]) });
+    if (!f.info.peca || !f.info.esp || !normLado(f.info.lado)) semDados++;
+    rows.push([f.code, o.cliente, o.marca, o.modelo, o.versao, o.ano, f.info.peca, f.lado, espStr(f.info.esp), f.qtd,
+      f.info.vidro ? f.info.vfab : "", f.info.vidro ? f.info.vmod : "", f.info.vidro ? espStr(f.info.vmed) : "", f.espelhoDe, fotoNomes[f.fi], f.num, f.w.toFixed(1), f.h.toFixed(1)]);
   }
   const csv = "﻿" + rows.map((r) => r.map(csvCell).join(";")).join("\r\n") + "\r\n";
   files.push({ name: "resumo.csv", blob: new Blob([csv], { type: "text/csv" }) });
@@ -828,18 +914,20 @@ async function ordemPackage(items) {
   const dateStr = new Date().toLocaleDateString("pt-BR");
   const totalPecas = cortes.reduce((a, c) => a + c.qtd, 0);
   const subject = "Moldes " + (o.cliente ? o.cliente + " - " : "") + (carro || "veículo não informado") + " - " + cortes.length + " arquivo(s) de corte - " + dateStr;
-  const lines = cortes.map((c) => "- " + c.code + "  (" + [c.info.peca || "peça sem nome", c.lado, c.info.esp ? espStr(c.info.esp) + " mm" : "", "qtd " + c.qtd,
-    c.info.vidro ? "vidro " + [c.info.vfab, c.info.vmod].filter(Boolean).join(" ") : "", c.espelhoDe ? "espelho de " + c.espelhoDe : ""].filter(Boolean).join(", ") + ")");
-  const body = "Cliente: " + (o.cliente || "-") + "\nVeículo: " + (carro || "-") + (o.obs ? "\nObs.: " + o.obs : "") +
+  const lines = cortes.map((c) => "- " + c.code + "  (" + [c.info.peca || "peça sem nome", c.lado === "U" ? "" : c.lado, c.info.esp ? espStr(c.info.esp) + " mm" : "", c.qtd > 1 ? "qtd " + c.qtd : "",
+    c.info.vidro ? "vidro " + [c.info.vfab, c.info.vmod, c.info.vmed ? c.info.vmed + " mm" : ""].filter(Boolean).join(" ") : "", c.espelhoDe ? "espelho de " + c.espelhoDe : ""].filter(Boolean).join(", ") + ")");
+  const body = "Cliente: " + (o.cliente || "-") + "\nVeículo: " + (carro || "-") + "\nPrefixo do código: " + prefixoCarro(o) + (o.obs ? "\nObs.: " + o.obs : "") +
     "\n\nArquivos de corte (" + cortes.length + " DXF, " + totalPecas + " peça(s) no total):\n" + (lines.join("\n") || "(nenhuma peça identificada)") +
     "\n\nNo anexo: pasta corte_dxf (um DXF por peça, em mm reais, contorno na camada CONTORNO" +
     (cad.textoNoDxf !== false ? ", código gravado dentro de cada peça na camada GRAVACAO" : "") + "), fotos corrigidas e resumo.csv." +
     "\n\nGerado pelo MoldeFlat em " + dateStr + ".";
-  const zipName = sanitizeCode(["moldes", codOf("clientes", o.cliente), codOf("marcas", o.marca), codOf("modelos", o.modelo), o.ano].filter(Boolean).join("_")).replace(/-/g, "_") + "_" + fileStamp(new Date()) + ".zip";
+  const zipName = sanitizeCode(["moldes", prefixoCarro(o), codOf("clientes", o.cliente)].filter(Boolean).join("_")).replace(/[ -]+/g, "_") + "_" + fileStamp(new Date()) + ".zip";
   const avisos = [];
   const falta = ["cliente", "marca", "modelo", "ano"].filter((k) => !String(o[k] || "").trim());
   if (falta.length) avisos.push("Ordem sem " + falta.join(", ") + ".");
   if (semDados) avisos.push(semDados + " arquivo(s) de corte sem nome da peça, espessura ou lado.");
+  const semLista = [...new Set(cortes.filter((c) => c.info.peca && ordemNaLista(c.info.peca) === 999).map((c) => c.info.peca))];
+  if (semLista.length) avisos.push("Peça(s) fora da lista oficial (a numeração fica no fim): " + semLista.join(", ") + ".");
   return { files, subject, body, zipName, avisos, cortes };
 }
 

@@ -57,6 +57,13 @@ Ordem dos scripts no `index.html` importa: `lib/cv.js`, `lib/aruco.js`, `lib/rib
 - Tela das peças (02/12/2026): número DENTRO de cada peça (Gravacao.pontoInterno), toque na peça na imagem abre o painel fixo embaixo (◀ ▶, copiar espessura/vidro da anterior, espessura em todas); lista-resumo com ✓/○; peça selecionada em amarelo.
 - Exportações extras na tela de resultado: foto com contornos (JPG), SVG com a foto embutida, DXF + foto (.zip) com LEIA-ME de como anexar (IMAGEATTACH em 0,0). DXF com IMAGE embutida (R2000) NÃO foi feito: precisa de objetos com handles e não dá para testar aqui.
 
+## Padrão AllSets (ALLCAD, 02/12/2026)
+- Material de referência veio do pendrive: `ALLCAD_importado/` (NO .gitignore, repositório é público; análise completa em `ALLCAD_importado/ANALISE_INTEGRACAO_MOLDEFLAT.md`). Não executar os .bat/.ps1/.cs de lá.
+- Código da peça de aço: `<PREFIXO> <ESP×10> <NN><PEÇA><L|R> 00`, ex. `ATTOA826 25 01COAL 00` (web/ordem.js, CODE_TEMPLATE_DEFAULT). NN segue a ORDEM DA LISTA OFICIAL (62 peças, web/allsets-padroes.js), L e R consecutivos, começa em "Nº inicial". Prefixo = digitado ou (código do modelo + 2 últimos dígitos do ano; sem carro: CARRO26). Molde = L (Diego tira do lado esquerdo), R = espelho.
+- Suporte de vidro: `<PREFIXO> 10 <NN>SV<D|T><L|R> 00 <16|22> - <MARCA>` (template separado, usado quando a peça é marcada como vidro).
+- Próximas fases (decisão do usuário pendente): geometria "estilo João" (Regularize.cs: retas+arcos tangentes, R3/R2, alívio Ø2, furos Ø8/10/12/13/16), dobras (tinta verde → camada 2), saída DXF 2010 em LINE/ARC com camadas 0/2/"ALLSETS - Gravação" (texto × traço a decidir).
+- Lista oficial tem códigos repetidos (CPD nos itens 32 e 35; CPT nos 33 e 36) e o item 04 sem espessura: perguntar.
+
 ## Pendências
 
 - O botão de baixar DXF sumiu no celular de um usuário (não reproduzido; há faixa de erro na tela e vetorização com fallback sem arcos).
