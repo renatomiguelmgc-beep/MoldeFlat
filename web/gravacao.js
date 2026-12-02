@@ -218,7 +218,36 @@
     return { strokes, altura: h, vertical: false, linhas: 1, fora: true };
   }
 
-  const api = { placeCode, placeBelow, GLYPHS };
+  /**
+   * Ponto DENTRO da peça, o mais perto possível de `alvo`, com folga de pelo menos `r` mm em volta
+   * (usado para colocar o número da peça sobre a própria peça). Tenta os raios da lista, do maior
+   * para o menor; se nenhum cabe, devolve o ponto interno mais folgado. polys: contorno + furos.
+   */
+  function pontoInterno(polys, raios, alvo) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of polys[0]) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+    const g = Math.max(0.5, Math.max(x1 - x0, y1 - y0) / 300);
+    const W = Math.ceil((x1 - x0) / g) + 1, H = Math.ceil((y1 - y0) / g) + 1;
+    const mask = buildMask(polys, x0, y0, W, H, g);
+    const S = new Float64Array((W + 1) * (H + 1));
+    for (let r = 0; r < H; r++) {
+      let row = 0;
+      for (let c = 0; c < W; c++) { row += mask[r * W + c]; S[(r + 1) * (W + 1) + c + 1] = S[r * (W + 1) + c + 1] + row; }
+    }
+    const tx = (alvo.x - x0) / g, ty = (alvo.y - y0) / g;
+    for (const r of raios) {
+      const n = Math.max(1, Math.ceil((2 * r) / g));
+      const pos = fitRect(S, W, H, n, n, tx, ty);
+      if (pos) return { x: x0 + (pos.c + n / 2) * g, y: y0 + (pos.r + n / 2) * g, r, cabe: true };
+    }
+    // não coube nem o menor: usa o ponto interno mais folgado (cresce o quadrado até não caber mais)
+    let n = 1, pos = fitRect(S, W, H, 1, 1, tx, ty);
+    if (!pos) return null;
+    for (let m = 2; m < Math.max(W, H); m++) { const q = fitRect(S, W, H, m, m, tx, ty); if (!q) break; n = m; pos = q; }
+    return { x: x0 + (pos.c + n / 2) * g, y: y0 + (pos.r + n / 2) * g, r: (n * g) / 2, cabe: false };
+  }
+
+  const api = { placeCode, placeBelow, pontoInterno, GLYPHS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Gravacao = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -396,15 +396,36 @@ el("cadImportar").addEventListener("change", async (ev) => {
 
 const pecasBox = el("pecasBox");
 const pecasList = el("pecasList");
+const pecasResumo = el("pecasResumo");
+const pecaSheet = el("pecaSheet");
+const sheetBody = el("sheetBody");
+const sheetTitle = el("sheetTitle");
 const ESP_COMUNS = ["3", "6", "8", "10", "12", "15", "18", "21", "25", "30", "38", "41", "45"];
 
+// peças da foto (geometria em cache: o mesmo objeto enquanto o desenho não muda)
+function pieceCaches(holder) {
+  if (!holder || !holder.vector) return [];
+  if (holder._pcFor !== holder.vector) {
+    holder._pc = splitPieces(holder.vector);
+    holder._pcFor = holder.vector;
+    holder._badge = [];
+    holder._geoCache = [];
+  }
+  return holder._pc;
+}
 function piecesFromHolder(holder) {
   if (!holder || !holder.vector) return [];
   if (!holder.pieceInfo) holder.pieceInfo = [];
-  return splitPieces(holder.vector).map((pc, i) => {
+  return pieceCaches(holder).map((pc, i) => {
     if (!holder.pieceInfo[i]) holder.pieceInfo[i] = { peca: "", esp: "", lado: "", qtd: "1", espelhar: false, vidro: false, vfab: "", vmod: "", ignorar: false, espelharAuto: true };
     return { pc, info: holder.pieceInfo[i] };
   });
+}
+const pieceDone = (info) => !!info.ignorar || !!(String(info.peca || "").trim() && String(info.esp || "").trim() && info.lado);
+function geoCached(holder, i, pc) {
+  holder._geoCache = holder._geoCache || [];
+  if (!holder._geoCache[i]) holder._geoCache[i] = pieceGeometry(pc, false);
+  return holder._geoCache[i];
 }
 
 function infoPreview(info, o) {
@@ -418,15 +439,6 @@ function infoPreview(info, o) {
   return t;
 }
 
-function refreshCodePreviews() {
-  if (!pecasList) return;
-  pecasList.querySelectorAll(".peca-card").forEach((card) => {
-    const info = card._info;
-    if (info) card.querySelector(".peca-code").textContent = infoPreview(info, ordem);
-  });
-  scheduleGravacaoPreview();
-}
-
 function mkField(labelText, input) {
   const w = document.createElement("label");
   w.className = "peca-field";
@@ -436,150 +448,296 @@ function mkField(labelText, input) {
   return w;
 }
 
-function renderPiecesUI(holder) {
-  const items = piecesFromHolder(holder);
-  pecasList.innerHTML = "";
-  pecasBox.classList.toggle("hidden", items.length === 0);
-  items.forEach(({ pc, info }, i) => {
-    const card = document.createElement("div");
-    card.className = "peca-card";
-    card._info = info;
-    const head = document.createElement("div");
-    head.className = "peca-head";
-    head.textContent = "Peça " + (i + 1) + " · " + pc.box.w.toFixed(0) + " x " + pc.box.h.toFixed(0) + " mm" +
-      (typeof crossesMatLogo === "function" && holder.geo && crossesMatLogo(pc.loop, holder.geo.profile) ? "  ⚠ borda sobre o logo do quadro — confira" : "");
-
-    const nome = document.createElement("input");
-    nome.className = "email-input"; nome.setAttribute("list", "dl_pecas"); nome.placeholder = "ex.: Porta dianteira"; nome.value = info.peca;
-    const esp = document.createElement("input");
-    esp.className = "email-input"; esp.setAttribute("list", "dl_esp"); esp.inputMode = "decimal"; esp.placeholder = "mm"; esp.value = info.esp;
-    const lado = document.createElement("select");
-    lado.className = "peca-select";
-    const op0 = document.createElement("option"); op0.value = ""; op0.textContent = "— escolher —"; lado.appendChild(op0);
-    LADOS.forEach((l) => { const op = document.createElement("option"); op.value = l.v; op.textContent = l.nome; lado.appendChild(op); });
-    lado.value = info.lado;
-    const qtd = document.createElement("input");
-    qtd.className = "email-input"; qtd.type = "number"; qtd.min = "1"; qtd.step = "1"; qtd.inputMode = "numeric"; qtd.value = info.qtd;
-
-    const espel = document.createElement("input"); espel.type = "checkbox"; espel.checked = info.espelhar;
-    const espelL = document.createElement("label"); espelL.className = "vector-toggle"; espelL.append(espel, document.createTextNode(" Espelhar uma peça idêntica para o outro lado"));
-    const vid = document.createElement("input"); vid.type = "checkbox"; vid.checked = info.vidro;
-    const vidL = document.createElement("label"); vidL.className = "vector-toggle"; vidL.append(vid, document.createTextNode(" É peça de vidro (depende do fabricante do vidro)"));
-    const ign = document.createElement("input"); ign.type = "checkbox"; ign.checked = info.ignorar;
-    const ignL = document.createElement("label"); ignL.className = "vector-toggle"; ignL.append(ign, document.createTextNode(" Ignorar (não é peça)"));
-
-    const vfab = document.createElement("input");
-    vfab.className = "email-input"; vfab.setAttribute("list", "dl_vfab"); vfab.placeholder = "fabricante do vidro"; vfab.value = info.vfab;
-    const vmod = document.createElement("input");
-    vmod.className = "email-input"; vmod.setAttribute("list", "dl_vmod"); vmod.placeholder = "modelo do vidro"; vmod.value = info.vmod;
-    const vidBox = document.createElement("div");
-    vidBox.className = "peca-grid";
-    vidBox.append(mkField("Fabricante do vidro", vfab), mkField("Modelo do vidro", vmod));
-    vidBox.classList.toggle("hidden", !info.vidro);
-
-    const grid = document.createElement("div");
-    grid.className = "peca-grid";
-    grid.append(mkField("Peça", nome), mkField("Espessura (mm)", esp), mkField("Lado", lado), mkField("Quantidade", qtd));
-
-    const code = document.createElement("div");
-    code.className = "peca-code";
-
-    const sync = () => {
-      info.peca = nome.value; info.esp = esp.value; info.lado = lado.value; info.qtd = qtd.value;
-      info.vidro = vid.checked; info.vfab = vfab.value; info.vmod = vmod.value; info.ignorar = ign.checked;
-      // regra: 2 ou mais peças com lado definido => espelha para o outro lado (dá pra desmarcar)
-      if (info.espelharAuto) espel.checked = (parseInt(info.qtd, 10) || 1) >= 2 && !!LADO_OPOSTO[info.lado];
-      info.espelhar = espel.checked;
-      espel.disabled = !LADO_OPOSTO[info.lado];
-      vidBox.classList.toggle("hidden", !info.vidro);
-      card.classList.toggle("peca-ignorada", info.ignorar);
-      code.textContent = infoPreview(info, ordem);
-      scheduleGravacaoPreview();
-    };
-    [nome, esp, qtd, vfab, vmod].forEach((x) => x.addEventListener("input", sync));
-    [lado, vid, ign].forEach((x) => x.addEventListener("change", sync));
-    espel.addEventListener("change", () => { info.espelharAuto = false; info.espelhar = espel.checked; sync(); });
-
-    card.append(head, grid, espelL, vidL, vidBox, ignL, code);
-    pecasList.appendChild(card);
-    sync();
-  });
-  drawPieceNumbers(items.map((x) => x.pc));
-  scheduleGravacaoPreview();
+/* ---- número da peça: fica DENTRO da peça (no canto de cima à esquerda), não no canto da caixa ---- */
+const ringOfCircle = (c) => Array.from({ length: 24 }, (_, k) => ({ x: c.cx + c.r * Math.cos((k * Math.PI) / 12), y: c.cy + c.r * Math.sin((k * Math.PI) / 12) }));
+function badgeOf(holder, i, pc) {
+  holder._badge = holder._badge || [];
+  if (!holder._badge[i]) {
+    const polys = [pc.dense, ...pc.holes.map((h) => (h.circle ? ringOfCircle(h.circle) : expandLoop(h.pts, 10)))];
+    let b = null;
+    try { b = Gravacao.pontoInterno(polys, [16, 12, 8], { x: pc.box.x0, y: pc.box.y0 }); } catch (e) { b = null; }
+    holder._badge[i] = b || { x: (pc.box.x0 + pc.box.x1) / 2, y: (pc.box.y0 + pc.box.y1) / 2, r: 8, cabe: false };
+  }
+  return holder._badge[i];
 }
 
-// Mostra na imagem onde o código vai ficar gravado em cada peça (mesmo cálculo do DXF).
-let gravTimer = null;
-function scheduleGravacaoPreview() {
-  clearTimeout(gravTimer);
-  gravTimer = setTimeout(drawGravacaoPreview, 250);
-}
-function drawGravacaoPreview() {
-  const holder = currentResult;
-  if (!holder || !holder.vector || !holder.geo || typeof drawVectorOverlay !== "function") return;
-  const items = piecesFromHolder(holder);
-  drawVectorOverlay(holder.vector, holder.geo.pxPerMm);
-  drawPieceNumbers(items.map((x) => x.pc));
-  if (cad.textoNoDxf === false) return;
-  holder._geoCache = holder._geoCache || [];
-  const k = holder.geo.pxPerMm;
-  const ctx = el("vectorOverlay").getContext("2d");
-  ctx.save();
-  ctx.strokeStyle = "#e0005a"; // magenta: contrasta com o papelão claro
-  ctx.lineWidth = Math.max(1.5, el("vectorOverlay").width / 900);
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  items.forEach(({ pc, info }, i) => {
+// traços do código gravado de cada peça, em mm da foto (Y para baixo)
+function gravacaoFotoStrokes(holder) {
+  const out = [];
+  if (cad.textoNoDxf === false || typeof Gravacao === "undefined") return out;
+  piecesFromHolder(holder).forEach(({ pc, info }, i) => {
     if (info.ignorar) return;
-    const key = pc.box.x0.toFixed(2) + "," + pc.box.y0.toFixed(2);
-    if (!holder._geoCache[i] || holder._geoCache[i].key !== key) holder._geoCache[i] = { key, geo: pieceGeometry(pc, false) };
-    const geo = holder._geoCache[i].geo;
+    const geo = geoCached(holder, i, pc);
     const qtd = Math.max(1, parseInt(info.qtd, 10) || 1);
     const lado = info.lado || "UN";
     const qA = info.espelhar && LADO_OPOSTO[lado] ? Math.ceil(qtd / 2) : qtd;
     const g = gravacaoDe(geo, pieceCode(ordem, info, lado, qA));
     if (!g) return;
-    for (const st of g.strokes) {
-      ctx.beginPath();
-      st.forEach((p, j) => {
-        const X = (pc.box.x0 + p.x) * k, Y = (pc.box.y0 + geo.h - p.y) * k;
-        if (j) ctx.lineTo(X, Y); else ctx.moveTo(X, Y);
-      });
-      ctx.stroke();
-    }
+    for (const st of g.strokes) out.push(st.map((p) => ({ x: pc.box.x0 + p.x, y: pc.box.y0 + geo.h - p.y })));
   });
+  return out;
+}
+
+let gravTimer = null;
+function scheduleGravacaoPreview() {
+  clearTimeout(gravTimer);
+  gravTimer = setTimeout(() => redrawOverlay(currentResult), 200);
+}
+
+// contornos + peça selecionada + código gravado (magenta) + números
+function redrawOverlay(holder, semNumeros, semEixos) {
+  if (!holder || !holder.vector || !holder.geo || typeof drawVectorOverlay !== "function") return;
+  const k = holder.geo.pxPerMm;
+  const ov = el("vectorOverlay");
+  drawVectorOverlay(semEixos ? Object.assign({}, holder.vector, { axes: [] }) : holder.vector, k);
+  const ctx = ov.getContext("2d");
+  const items = piecesFromHolder(holder);
+  const sel = holder.selPiece;
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  if (!semNumeros && sel != null && items[sel]) {
+    const pc = items[sel].pc;
+    ctx.beginPath();
+    for (const ring of [pc.dense, ...pc.holes.map((h) => (h.circle ? ringOfCircle(h.circle) : expandLoop(h.pts, 10)))]) {
+      ring.forEach((p, j) => (j ? ctx.lineTo(p.x * k, p.y * k) : ctx.moveTo(p.x * k, p.y * k)));
+      ctx.closePath();
+    }
+    ctx.fillStyle = "rgba(255, 212, 0, 0.28)";
+    ctx.fill("evenodd");
+    ctx.strokeStyle = "#ffd400";
+    ctx.lineWidth = Math.max(4, ov.width / 300);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "#e0005a"; // magenta: contrasta com o papelão claro
+  ctx.lineWidth = Math.max(1.5, ov.width / 900);
+  for (const st of gravacaoFotoStrokes(holder)) {
+    ctx.beginPath();
+    st.forEach((p, j) => (j ? ctx.lineTo(p.x * k, p.y * k) : ctx.moveTo(p.x * k, p.y * k)));
+    ctx.stroke();
+  }
+  if (!semNumeros) {
+    // o número tem que ser legível na TELA do celular (a imagem é reduzida): raio mínimo ~13 px de tela
+    const shown = el("resultCanvas").getBoundingClientRect().width;
+    const minRad = shown > 0 ? 13 / (shown / ov.width) : 24;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    items.forEach(({ pc, info }, i) => {
+      const b = badgeOf(holder, i, pc);
+      const rad = Math.max(b.r * k * 0.95, minRad);
+      ctx.beginPath();
+      ctx.arc(b.x * k, b.y * k, rad, 0, Math.PI * 2);
+      ctx.fillStyle = i === sel ? "#ffd400" : "rgba(0,0,0,0.78)";
+      ctx.fill();
+      ctx.lineWidth = Math.max(2, rad / 7);
+      ctx.strokeStyle = info.ignorar ? "#888" : pieceDone(info) ? "#35d68a" : "#ffffff";
+      ctx.stroke();
+      ctx.font = "bold " + Math.round(rad * (i >= 9 ? 1.05 : 1.25)) + "px Arial";
+      ctx.fillStyle = i === sel ? "#000" : "#fff";
+      ctx.fillText(String(i + 1), b.x * k, b.y * k + rad * 0.05);
+    });
+  }
   ctx.restore();
 }
 
-function drawPieceNumbers(pcs) {
-  const ov = el("vectorOverlay");
-  if (!ov || !currentResult || !currentResult.geo) return;
-  const k = currentResult.geo.pxPerMm;
-  const ctx = ov.getContext("2d");
-  const fs = Math.max(22, ov.width / 40);
-  ctx.save();
-  ctx.font = "bold " + fs + "px Arial";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  pcs.forEach((pc, i) => {
-    // número no canto de cima à esquerda da peça (o meio fica livre para a prévia da gravação)
-    const x = pc.box.x0 * k, y = pc.box.y0 * k;
-    ctx.fillStyle = "rgba(0,0,0,0.7)";
-    ctx.beginPath(); ctx.arc(x, y, fs * 0.85, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#ffd400";
-    ctx.fillText(String(i + 1), x, y);
+/* ---- resumo (lista) das peças ---- */
+function renderSummary(holder) {
+  const items = piecesFromHolder(holder);
+  pecasList.innerHTML = "";
+  const feitas = items.filter((x) => pieceDone(x.info)).length;
+  pecasResumo.textContent = items.length + " peça(s) · " + feitas + " com dados completos. Toque numa peça na imagem (ou numa linha abaixo) para preencher.";
+  items.forEach(({ pc, info }, i) => {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "peca-row" + (holder.selPiece === i ? " sel" : "") + (info.ignorar ? " ign" : "");
+    const num = document.createElement("span");
+    num.className = "peca-num";
+    num.textContent = String(i + 1);
+    const main = document.createElement("span");
+    main.className = "peca-row-main";
+    const nm = document.createElement("strong");
+    nm.textContent = info.ignorar ? "(ignorada)" : (info.peca || "sem nome");
+    const sub = document.createElement("small");
+    sub.textContent = pc.box.w.toFixed(0) + " x " + pc.box.h.toFixed(0) + " mm" + (info.esp ? " · " + info.esp + " mm" : "") + (info.lado ? " · " + info.lado : "") + (info.qtd && info.qtd !== "1" ? " · qtd " + info.qtd : "");
+    main.append(nm, sub);
+    const st = document.createElement("span");
+    st.className = "peca-st " + (pieceDone(info) ? "ok" : "pend");
+    st.textContent = pieceDone(info) ? "✓" : "○";
+    row.append(num, main, st);
+    row.addEventListener("click", () => selectPiece(holder, i, true));
+    pecasList.appendChild(row);
   });
-  ctx.restore();
+}
+
+/* ---- ficha da peça selecionada (painel fixo embaixo da tela) ---- */
+function buildPieceForm(holder, i, pc, info) {
+  const card = document.createElement("div");
+  card.className = "peca-card";
+  card._info = info;
+
+  const nome = document.createElement("input");
+  nome.className = "email-input"; nome.setAttribute("list", "dl_pecas"); nome.placeholder = "ex.: Porta dianteira"; nome.value = info.peca; nome.autocomplete = "off";
+  const esp = document.createElement("input");
+  esp.className = "email-input"; esp.setAttribute("list", "dl_esp"); esp.inputMode = "decimal"; esp.placeholder = "mm"; esp.value = info.esp; esp.autocomplete = "off";
+  const lado = document.createElement("select");
+  lado.className = "peca-select";
+  const op0 = document.createElement("option"); op0.value = ""; op0.textContent = "— escolher —"; lado.appendChild(op0);
+  LADOS.forEach((l) => { const op = document.createElement("option"); op.value = l.v; op.textContent = l.nome; lado.appendChild(op); });
+  lado.value = info.lado;
+  const qtd = document.createElement("input");
+  qtd.className = "email-input"; qtd.type = "number"; qtd.min = "1"; qtd.step = "1"; qtd.inputMode = "numeric"; qtd.value = info.qtd;
+
+  const espel = document.createElement("input"); espel.type = "checkbox"; espel.checked = info.espelhar;
+  const espelL = document.createElement("label"); espelL.className = "vector-toggle"; espelL.append(espel, document.createTextNode(" Espelhar uma peça idêntica para o outro lado"));
+  const vid = document.createElement("input"); vid.type = "checkbox"; vid.checked = info.vidro;
+  const vidL = document.createElement("label"); vidL.className = "vector-toggle"; vidL.append(vid, document.createTextNode(" É peça de vidro (depende do fabricante)"));
+  const ign = document.createElement("input"); ign.type = "checkbox"; ign.checked = info.ignorar;
+  const ignL = document.createElement("label"); ignL.className = "vector-toggle"; ignL.append(ign, document.createTextNode(" Ignorar (não é peça)"));
+
+  const vfab = document.createElement("input");
+  vfab.className = "email-input"; vfab.setAttribute("list", "dl_vfab"); vfab.placeholder = "fabricante do vidro"; vfab.value = info.vfab;
+  const vmod = document.createElement("input");
+  vmod.className = "email-input"; vmod.setAttribute("list", "dl_vmod"); vmod.placeholder = "modelo do vidro"; vmod.value = info.vmod;
+  const vidBox = document.createElement("div");
+  vidBox.className = "peca-grid";
+  vidBox.append(mkField("Fabricante do vidro", vfab), mkField("Modelo do vidro", vmod));
+
+  const grid = document.createElement("div");
+  grid.className = "peca-grid";
+  const fNome = mkField("Peça", nome);
+  fNome.classList.add("peca-field-full");
+  grid.append(fNome, mkField("Espessura (mm)", esp), mkField("Lado", lado), mkField("Quantidade", qtd));
+
+  const code = document.createElement("div");
+  code.className = "peca-code";
+
+  const sync = () => {
+    info.peca = nome.value; info.esp = esp.value; info.lado = lado.value; info.qtd = qtd.value;
+    info.vidro = vid.checked; info.vfab = vfab.value; info.vmod = vmod.value; info.ignorar = ign.checked;
+    // regra: 2 ou mais peças com lado definido => espelha para o outro lado (dá pra desmarcar)
+    if (info.espelharAuto) espel.checked = (parseInt(info.qtd, 10) || 1) >= 2 && !!LADO_OPOSTO[info.lado];
+    info.espelhar = espel.checked;
+    espel.disabled = !LADO_OPOSTO[info.lado];
+    vidBox.classList.toggle("hidden", !info.vidro);
+    card.classList.toggle("peca-ignorada", info.ignorar);
+    code.textContent = infoPreview(info, ordem);
+  };
+  const changed = () => { sync(); renderSummary(holder); scheduleGravacaoPreview(); };
+  [nome, esp, qtd, vfab, vmod].forEach((x) => x.addEventListener("input", changed));
+  [lado, vid, ign].forEach((x) => x.addEventListener("change", changed));
+  espel.addEventListener("change", () => { info.espelharAuto = false; info.espelhar = espel.checked; changed(); });
+
+  card.append(grid, espelL, vidL, vidBox, ignL, code);
+  sync();
+  return card;
+}
+
+function renderSheet(holder) {
+  const items = piecesFromHolder(holder);
+  const i = holder.selPiece;
+  if (i == null || !items[i]) { closeSheet(); return; }
+  const { pc, info } = items[i];
+  sheetTitle.textContent = "Peça " + (i + 1) + " de " + items.length + " · " + pc.box.w.toFixed(0) + " x " + pc.box.h.toFixed(0) + " mm" +
+    (typeof crossesMatLogo === "function" && holder.geo && crossesMatLogo(pc.loop, holder.geo.profile) ? "  ⚠ borda sobre o logo do quadro" : "");
+  sheetBody.innerHTML = "";
+  sheetBody.appendChild(buildPieceForm(holder, i, pc, info));
+  el("sheetPrev").disabled = i === 0;
+  el("sheetNext").disabled = i === items.length - 1;
+  el("sheetCopy").disabled = i === 0;
+  pecaSheet.classList.remove("hidden");
+  document.body.style.paddingBottom = pecaSheet.offsetHeight + 16 + "px";
+}
+function closeSheet() {
+  if (pecaSheet) pecaSheet.classList.add("hidden");
+  document.body.style.paddingBottom = "";
+  if (currentResult && currentResult.selPiece != null) { currentResult.selPiece = null; redrawOverlay(currentResult); renderSummary(currentResult); }
+}
+function selectPiece(holder, i, rolar) {
+  holder.selPiece = i;
+  renderSheet(holder);
+  renderSummary(holder);
+  redrawOverlay(holder);
+  if (rolar) requestAnimationFrame(() => revealPiece(holder, i));
+}
+// rola a página para a peça ficar visível na parte de cima da tela (acima do painel)
+function revealPiece(holder, i) {
+  const pc = pieceCaches(holder)[i];
+  const cv = el("resultCanvas");
+  if (!pc || !cv.height) return;
+  const r = cv.getBoundingClientRect(), k = holder.geo.pxPerMm;
+  const cy = r.top + ((((pc.box.y0 + pc.box.y1) / 2) * k) / cv.height) * r.height;
+  document.body.style.paddingBottom = pecaSheet.offsetHeight + 16 + "px";
+  const alvo = (window.innerHeight - pecaSheet.offsetHeight) / 2;
+  if (Math.abs(cy - alvo) > 6) window.scrollBy({ top: cy - alvo, behavior: "smooth" });
+}
+
+// toque na imagem: seleciona a peça que está embaixo do dedo
+function pieceAtEvent(ev) {
+  const holder = currentResult;
+  if (!holder || !holder.vector || !holder.geo) return -1;
+  const cv = el("resultCanvas"), r = cv.getBoundingClientRect(), k = holder.geo.pxPerMm;
+  const mx = (((ev.clientX - r.left) * cv.width) / r.width) / k, my = (((ev.clientY - r.top) * cv.height) / r.height) / k;
+  let best = -1, ba = Infinity;
+  pieceCaches(holder).forEach((pc, i) => {
+    if (mx < pc.box.x0 || mx > pc.box.x1 || my < pc.box.y0 || my > pc.box.y1) return;
+    if (!vecInside({ x: mx, y: my }, pc.dense)) return;
+    const a = pc.box.w * pc.box.h;
+    if (a < ba) { ba = a; best = i; }
+  });
+  return best;
+}
+el("resultCanvas").parentElement.addEventListener("click", (ev) => {
+  const i = pieceAtEvent(ev);
+  if (i >= 0) selectPiece(currentResult, i, true);
+});
+el("sheetPrev").addEventListener("click", () => { if (currentResult && currentResult.selPiece > 0) selectPiece(currentResult, currentResult.selPiece - 1, true); });
+el("sheetNext").addEventListener("click", () => { const h = currentResult; if (h && h.selPiece < pieceCaches(h).length - 1) selectPiece(h, h.selPiece + 1, true); });
+el("sheetClose").addEventListener("click", closeSheet);
+el("sheetCopy").addEventListener("click", () => {
+  const h = currentResult;
+  if (!h || !h.selPiece) return;
+  const it = piecesFromHolder(h), a = it[h.selPiece - 1].info, b = it[h.selPiece].info;
+  b.esp = a.esp; b.vidro = a.vidro; b.vfab = a.vfab; b.vmod = a.vmod;
+  renderSheet(h); renderSummary(h); scheduleGravacaoPreview();
+});
+el("sheetEspAll").addEventListener("click", () => {
+  const h = currentResult;
+  if (!h || h.selPiece == null) return;
+  const it = piecesFromHolder(h), e = it[h.selPiece].info.esp;
+  if (!String(e || "").trim()) { alert("Preencha a espessura desta peça primeiro."); return; }
+  it.forEach((x) => { if (!x.info.ignorar) x.info.esp = e; });
+  renderSheet(h); renderSummary(h); scheduleGravacaoPreview();
+});
+// o painel some quando a tela de resultado some (guardar no lote, refazer, nova foto)
+new MutationObserver(() => { if (el("step-result").classList.contains("hidden")) { if (currentResult) currentResult.selPiece = null; closeSheet(); } })
+  .observe(el("step-result"), { attributes: true, attributeFilter: ["class"] });
+
+function refreshCodePreviews() {
+  const h = currentResult;
+  if (!h || !h.vector) return;
+  const c = sheetBody && sheetBody.querySelector(".peca-code");
+  if (c && h.selPiece != null) {
+    const it = piecesFromHolder(h);
+    if (it[h.selPiece]) c.textContent = infoPreview(it[h.selPiece].info, ordem);
+  }
+  scheduleGravacaoPreview();
 }
 
 // chamados por app.js
 function onPiecesReady(holder) {
   if (holder !== currentResult) return;
-  renderPiecesUI(holder);
+  const items = piecesFromHolder(holder);
+  if (holder.selPiece != null && !items[holder.selPiece]) holder.selPiece = null;
+  pecasBox.classList.toggle("hidden", items.length === 0);
+  renderSummary(holder);
+  redrawOverlay(holder);
+  if (holder.selPiece != null) renderSheet(holder);
 }
 function onPiecesClear() {
   if (pecasList) pecasList.innerHTML = "";
   if (pecasBox) pecasBox.classList.add("hidden");
+  if (pecaSheet) pecaSheet.classList.add("hidden");
+  document.body.style.paddingBottom = "";
 }
 
 // O que vai para o lote (IndexedDB): geometria de cada peça + dados digitados.
@@ -692,23 +850,75 @@ function dxfFotoComGravacao(holder) {
   if (!base || cad.textoNoDxf === false || typeof Gravacao === "undefined") return base;
   const matH = holder.geo.outH / holder.geo.pxPerMm;
   const L = [];
-  piecesFromHolder(holder).forEach(({ pc, info }) => {
-    if (info.ignorar) return;
-    const geo = pieceGeometry(pc, false);
-    const qtd = Math.max(1, parseInt(info.qtd, 10) || 1);
-    const lado = info.lado || "UN";
-    const qA = info.espelhar && LADO_OPOSTO[lado] ? Math.ceil(qtd / 2) : qtd;
-    const g = gravacaoDe(geo, pieceCode(ordem, info, lado, qA));
-    if (!g) return;
-    for (const st of g.strokes) {
-      L.push("0", "POLYLINE", "8", "GRAVACAO", "62", "3", "66", "1", "70", "0");
-      for (const p of st) L.push("0", "VERTEX", "8", "GRAVACAO", "10", (pc.box.x0 + p.x).toFixed(3), "20", (matH - pc.box.y0 - geo.h + p.y).toFixed(3), "30", "0.0");
-      L.push("0", "SEQEND", "8", "GRAVACAO");
-    }
-  });
-  if (!L.length) return base;
-  return addGravacaoLayer(base, L);
+  for (const st of gravacaoFotoStrokes(holder)) {
+    L.push("0", "POLYLINE", "8", "GRAVACAO", "62", "3", "66", "1", "70", "0");
+    for (const p of st) L.push("0", "VERTEX", "8", "GRAVACAO", "10", p.x.toFixed(3), "20", (matH - p.y).toFixed(3), "30", "0.0");
+    L.push("0", "SEQEND", "8", "GRAVACAO");
+  }
+  return L.length ? addGravacaoLayer(base, L) : base;
 }
+
+// ---- exportações com a FOTO de fundo ----
+// JPG: a foto corrigida com os contornos (verde), furos (vermelho) e o código gravado (magenta) desenhados em cima.
+function fotoComLinhasCanvas(holder) {
+  const src = holder.canvas;
+  const out = document.createElement("canvas");
+  out.width = src.width; out.height = src.height;
+  const ctx = out.getContext("2d");
+  ctx.drawImage(src, 0, 0);
+  const sel = holder.selPiece;
+  holder.selPiece = null;
+  redrawOverlay(holder, true, true); // sem números e sem as linhas azuis de eixo de simetria
+  ctx.drawImage(el("vectorOverlay"), 0, 0);
+  holder.selPiece = sel;
+  redrawOverlay(holder);
+  return out;
+}
+// SVG: foto embutida + contornos e código como vetores (abre no Inkscape, Illustrator, CorelDRAW e no navegador)
+function svgComFoto(holder) {
+  const k = holder.geo.pxPerMm, W = holder.geo.outW / k, H = holder.geo.outH / k;
+  const url = holder.canvas.toDataURL("image/jpeg", 0.85);
+  let svg = holder.vector.svg.replace(/#000000/g, "#18ff6d").replace("<svg ", '<svg xmlns:xlink="http://www.w3.org/1999/xlink" ');
+  const i = svg.indexOf(">", svg.indexOf("<svg")) + 1;
+  svg = svg.slice(0, i) + '\n  <image id="FOTO" x="0" y="0" width="' + W.toFixed(3) + '" height="' + H.toFixed(3) + '" href="' + url + '" xlink:href="' + url + '"/>' + svg.slice(i);
+  const g = gravacaoFotoStrokes(holder).map((st) => '    <path d="M' + st.map((p) => p.x.toFixed(2) + " " + p.y.toFixed(2)).join(" L") + '" fill="none" stroke="#e0005a" stroke-width="0.35"/>').join("\n");
+  return svg.replace(/<\/svg>\s*$/, '  <g id="GRAVACAO">\n' + g + "\n  </g>\n</svg>\n");
+}
+el("btnFotoLinhas").addEventListener("click", () => {
+  const h = currentResult;
+  if (!h || !h.vector) return;
+  fotoComLinhasCanvas(h).toBlob((b) => b && triggerDownload(b, "molde_" + fileStamp(new Date()) + "_com_contornos.jpg"), "image/jpeg", 0.9);
+});
+el("btnSvgFoto").addEventListener("click", () => {
+  const h = currentResult;
+  if (!h || !h.vector) return;
+  triggerDownload(new Blob([svgComFoto(h)], { type: "image/svg+xml" }), "molde_" + fileStamp(new Date()) + "_com_foto.svg");
+});
+
+// DXF + foto (.zip): o DXF não guarda a foto dentro dele; manda os dois juntos e diz como encaixar.
+// O DXF já está na mesma escala e origem da foto (canto de baixo à esquerda = 0,0; 1 unidade = 1 mm).
+el("btnDxfFotoZip").addEventListener("click", async () => {
+  const h = currentResult;
+  if (!h || !h.vector) return;
+  const k = h.geo.pxPerMm, W = h.geo.outW / k, H = h.geo.outH / k, mmPx = 1 / k;
+  const foto = await new Promise((res) => h.canvas.toBlob(res, "image/jpeg", 0.92));
+  const nota = "DXF + FOTO DE FUNDO (MoldeFlat)\r\n\r\n" +
+    "molde.dxf  - contornos, furos e o código gravado (camada GRAVACAO), em mm.\r\n" +
+    "foto.jpg   - a foto corrigida (sem perspectiva), na mesma escala do DXF.\r\n\r\n" +
+    "Para ver a foto atrás do desenho no CAD (AutoCAD, BricsCAD, DraftSight, ZWCAD):\r\n" +
+    "  1) Abra molde.dxf.\r\n" +
+    "  2) Comando IMAGEATTACH (ou Inserir > Referência de imagem) e escolha foto.jpg.\r\n" +
+    "  3) Ponto de inserção: 0,0  (canto de baixo à esquerda da foto).\r\n" +
+    "  4) Escala: " + mmPx.toFixed(6).replace(".", ",") + " mm por pixel  (a foto fica com " + W.toFixed(1).replace(".", ",") + " x " + H.toFixed(1).replace(".", ",") + " mm).\r\n" +
+    "  5) Rotação: 0. Mande a imagem para trás (DRAWORDER) se ela cobrir o desenho.\r\n\r\n" +
+    "Foto: " + h.geo.outW + " x " + h.geo.outH + " pixels.\r\n";
+  const zip = await buildZip([
+    { name: "molde.dxf", blob: new Blob([dxfFotoComGravacao(h)]) },
+    { name: "foto.jpg", blob: foto },
+    { name: "LEIA-ME.txt", blob: new Blob([nota]) },
+  ]);
+  triggerDownload(zip, "molde_" + fileStamp(new Date()) + "_dxf_com_foto.zip");
+});
 
 // Se o gravacao.js não veio (index.html antigo em cache), carrega agora.
 if (typeof Gravacao === "undefined") {

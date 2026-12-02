@@ -189,12 +189,16 @@
       </label>
       <p id="vectorInfo" class="hint vector-info"></p>
       <div id="pecasBox" class="pecas-box hidden">
-        <h3>Dados de cada peça <span class="hint">(número amarelo na imagem)</span></h3>
-        <div id="pecasList"></div>
+        <h3>Dados de cada peça</h3>
+        <p id="pecasResumo" class="hint"></p>
+        <div id="pecasList" class="pecas-list"></div>
       </div>
       <div id="vectorActions" class="result-actions hidden">
         <button id="btnDxf" class="btn btn-primary">Baixar DXF</button>
         <button id="btnSvg" class="btn btn-secondary">Baixar SVG</button>
+        <button id="btnFotoLinhas" class="btn btn-secondary">Foto com contornos (JPG)</button>
+        <button id="btnSvgFoto" class="btn btn-secondary">SVG com a foto de fundo</button>
+        <button id="btnDxfFotoZip" class="btn btn-secondary">DXF + foto (.zip)</button>
         <label class="vector-toggle"><input type="checkbox" id="vectorShow" checked /> Mostrar contorno na imagem</label>
       </div>
     </div>
@@ -248,24 +252,39 @@
 
 </main>
 
+<!-- Painel fixo embaixo da tela: dados da peça selecionada (toque numa peça na imagem) -->
+<div id="pecaSheet" class="peca-sheet hidden" role="dialog" aria-label="Dados da peça">
+  <div class="sheet-head">
+    <button id="sheetPrev" class="btn btn-secondary btn-sm" type="button" aria-label="Peça anterior">◀</button>
+    <strong id="sheetTitle" class="sheet-title"></strong>
+    <button id="sheetNext" class="btn btn-secondary btn-sm" type="button" aria-label="Próxima peça">▶</button>
+    <button id="sheetClose" class="btn btn-ghost btn-sm" type="button">Fechar</button>
+  </div>
+  <div id="sheetBody" class="sheet-body"></div>
+  <div class="sheet-actions">
+    <button id="sheetCopy" class="btn btn-ghost btn-sm" type="button">Copiar espessura/vidro da anterior</button>
+    <button id="sheetEspAll" class="btn btn-ghost btn-sm" type="button">Espessura em todas</button>
+  </div>
+</div>
+
 <datalist id="dl_clientes"></datalist><datalist id="dl_marcas"></datalist><datalist id="dl_modelos"></datalist>
 <datalist id="dl_versoes"></datalist><datalist id="dl_pecas"></datalist><datalist id="dl_esp"></datalist>
 <datalist id="dl_vfab"></datalist><datalist id="dl_vmod"></datalist>
 
 <footer class="footer">
   <p>100% local no navegador — nenhuma foto é enviada a servidor algum. Ordem e cadastros ficam salvos neste aparelho.</p>
-  <p>versão 2026-11-28.5</p>
+  <p>versão 2026-12-02.1</p>
 </footer>
 
 </div>
 
-<script src="lib/cv.js?v=2026-11-28.5"></script>
-<script src="lib/aruco.js?v=2026-11-28.5"></script>
-<script src="lib/ribbon.js?v=2026-11-28.5"></script>
-<script src="app.js?v=2026-11-28.5"></script>
-<script src="gravacao.js?v=2026-11-28.5"></script>
-<script src="ordem.js?v=2026-11-28.5"></script>
-<script src="firebase-config.js?v=2026-11-28.5"></script>
-<script src="auth.js?v=2026-11-28.5"></script>
+<script src="lib/cv.js?v=2026-12-02.1"></script>
+<script src="lib/aruco.js?v=2026-12-02.1"></script>
+<script src="lib/ribbon.js?v=2026-12-02.1"></script>
+<script src="app.js?v=2026-12-02.1"></script>
+<script src="gravacao.js?v=2026-12-02.1"></script>
+<script src="ordem.js?v=2026-12-02.1"></script>
+<script src="firebase-config.js?v=2026-12-02.1"></script>
+<script src="auth.js?v=2026-12-02.1"></script>
 </body>
 </html>

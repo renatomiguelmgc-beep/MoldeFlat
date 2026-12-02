@@ -523,3 +523,23 @@ body.camera-mode .camera-actions {
 .peca-card.peca-ignorada { opacity: 0.55; }
 .peca-head { font-weight: 700; color: #ffd400; }
 .peca-code { font: 600 0.85rem/1.4 ui-monospace, Consolas, monospace; color: var(--ok); white-space: pre-wrap; word-break: break-all; background: rgba(0,0,0,0.25); padding: 8px 10px; border-radius: 8px; }
+
+/* ---------- Painel da peça (fixo embaixo) e lista ---------- */
+.pecas-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.peca-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--panel-2); color: var(--text); font: inherit; cursor: pointer; }
+.peca-row.sel { border-color: #ffd400; background: rgba(255, 212, 0, 0.12); }
+.peca-row.ign { opacity: 0.55; }
+.peca-num { flex: none; width: 28px; height: 28px; border-radius: 50%; background: #000; color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 0.85rem; }
+.peca-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.peca-row-main small { color: var(--muted); }
+.peca-st { flex: none; font-weight: 700; }
+.peca-st.ok { color: var(--ok); }
+.peca-st.pend { color: var(--muted); }
+.peca-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; max-height: 62vh; display: flex; flex-direction: column; background: var(--panel); border-top: 2px solid var(--accent); box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.5); padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); }
+.peca-sheet.hidden { display: none; }
+.sheet-head { display: flex; align-items: center; gap: 8px; }
+.sheet-title { flex: 1; font-size: 0.9rem; min-width: 0; }
+.sheet-body { overflow: auto; flex: 1 1 auto; margin-top: 6px; }
+.sheet-body .peca-card { border: 0; background: transparent; padding: 0; margin: 0; }
+.sheet-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.peca-field-full { grid-column: 1 / -1; }

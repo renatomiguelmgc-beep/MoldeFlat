@@ -54,6 +54,8 @@ Ordem dos scripts no `index.html` importa: `lib/cv.js`, `lib/aruco.js`, `lib/rib
 - Código: template configurável (CODE_TEMPLATE_DEFAULT). A AllSets JÁ TEM um padrão próprio — pendente o usuário mandar um exemplo para virar o padrão.
 - Pacote (e-mail e .zip): corte_dxf/<CODIGO>.dxf (um por peça, origem 0,0, código GRAVADO DENTRO da peça na camada GRAVACAO — web/gravacao.js: fonte de traço simples (linha única, não depende de fonte no CAM), tamanho/posição automáticos (maior bloco que cabe fora dos furos, horizontal ou vertical, 1–3 linhas, 80% do máximo, folga de meia letra, centralizado na parte mais folgada); se nem 2,5 mm cabe, vai embaixo da peça; prévia em magenta na imagem), fotos/foto_NN.png, resumo.csv (; e BOM, abre no Excel). Assunto: cliente + veículo.
 - O código é gerado na hora de enviar com a ordem ATUAL (dá para corrigir o carro depois das fotos).
+- Tela das peças (02/12/2026): número DENTRO de cada peça (Gravacao.pontoInterno), toque na peça na imagem abre o painel fixo embaixo (◀ ▶, copiar espessura/vidro da anterior, espessura em todas); lista-resumo com ✓/○; peça selecionada em amarelo.
+- Exportações extras na tela de resultado: foto com contornos (JPG), SVG com a foto embutida, DXF + foto (.zip) com LEIA-ME de como anexar (IMAGEATTACH em 0,0). DXF com IMAGE embutida (R2000) NÃO foi feito: precisa de objetos com handles e não dá para testar aqui.
 
 ## Pendências
 
