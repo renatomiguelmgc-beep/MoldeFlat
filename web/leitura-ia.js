@@ -14,7 +14,7 @@
  * ------------------------------------------------------------------ */
 
 // endereço do servidor de leitura (Cloudflare Worker). Vazio = ainda não configurado.
-const LEITURA_IA_URL = "";
+const LEITURA_IA_URL = "https://moldeflat-leitura.estoque-de-vidros.workers.dev";
 
 const LEITURA_MAX_PX = 1600;   // lado maior de cada recorte
 const LEITURA_MAX_PXMM = 6;    // não amplia além disso (a foto original raramente passa de ~3 px/mm)
