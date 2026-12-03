@@ -10,12 +10,12 @@ Fotografa moldes de peças de carro traçados à mão em papel/papelão (cortado
 e **vetoriza o contorno** em DXF/SVG (mm reais) para o AutoCAD e o corte a laser CNC.
 Tudo roda no navegador. Login por usuário via Firebase Auth (REST, `web/auth.js`); a chave do projeto fica só em `web/firebase-config.js`; usuários criados à mão no console Firebase. A migração está trocando para um projeto Firebase novo da empresa.
 
-Ordem dos scripts no `index.html` importa: `lib/cv.js`, `lib/aruco.js`, `lib/ribbon.js`, `app.js`, `auth.js`.
+Ordem dos scripts no `index.html` importa: `lib/cv.js`, `lib/aruco.js`, `lib/ribbon.js`, `regularizar.js`, `app.js`, `gravacao.js`, `allsets-padroes.js`, `ordem.js`, `firebase-config.js`, `auth.js`.
 
 ## Estrutura
 
-- `web/` — o site (só isso é publicado). `app.js` tem tudo: câmera/ao vivo, detecção, fita, lente, lote (IndexedDB), ZIP, e-mail, vetorização, simetria.
-- `web/mat-profiles.json` — perfis de tapete. Padrão: `tapete_1000x1500_fita` (100x150 cm, com `print_scale` medido). Outro: `tapete_900x1200_fita`. O app só deve oferecer esses dois.
+- `web/` — o site (só isso é publicado). `app.js`: câmera, detecção, fita, lente, lote (IndexedDB), ZIP, e-mail, vetorização, simetria. `regularizar.js`: geometria estilo João. `ordem.js`: ordem de serviço, peças, códigos, cadastros, exportações. `gravacao.js`: código gravado dentro da peça. `allsets-padroes.js`: lista oficial de peças e vidros.
+- `web/mat-profiles.json` — perfis de tapete. PRINCIPAL (primeiro): `tapete_1000x1500_fita` = arte 980 x 1480 mm, tamanho nominal, sem `print_scale`. Outros: `tapete_900x1200_fita` e `teste_quadro_atual` (só para testes; remover quando o quadro novo for validado com trena).
 - `generate_mat.js`, `build_profile.js`, `render_mat_png.js`, `make_icons.js` — geram tapetes/ícones (Node). `web/mats/*.svg` versionados; PDF/PNG não.
 - `dev-tests/` — testes sintéticos do vetorizador (ver `dev-tests/LEIA-ME.md`).
 - `firebase.json` — pronto para Firebase Hosting (pasta `web`).
@@ -48,10 +48,10 @@ Ordem dos scripts no `index.html` importa: `lib/cv.js`, `lib/aruco.js`, `lib/rib
 
 ## Ordem de serviço e códigos de peça (web/ordem.js, 28/11/2026)
 - Etapa 0 "Ordem": cliente, marca, modelo, versão, ano, obs. Vale para todas as fotos até "Nova ordem" (que também apaga o lote).
-- Depois de vetorizar, cada peça (número amarelo na imagem) tem: nome da peça, espessura, lado (LD/LE/UN), quantidade, espelhar, vidro (fabricante + modelo), ignorar.
-- Regra: quantidade >= 2 com lado LD/LE marca "espelhar" sozinho (dá para desmarcar); gera um DXF do lado escrito e outro espelhado para o lado oposto, quantidade dividida entre os dois.
+- Depois de vetorizar, cada peça (número dentro da peça na imagem) tem: nome, espessura, lado (L/R/U), quantidade, espelhar, vidro (fabricante + modelo + medida), ignorar.
+- Regra: quantidade >= 2 com lado L/R marca "espelhar" sozinho (dá para desmarcar); gera um DXF do lado escolhido e outro espelhado, quantidade dividida entre os dois.
 - Decisões do usuário: dados digitados/escolhidos no celular (sem IA/OCR); envio pelo celular (sem servidor); cadastros por enquanto no próprio aparelho (localStorage, exportar/importar .json); depois o app será ligado ao site/sistema da AllSets, que já tem os clientes — trocar loadCad()/saveCad().
-- Código: template configurável (CODE_TEMPLATE_DEFAULT). A AllSets JÁ TEM um padrão próprio — pendente o usuário mandar um exemplo para virar o padrão.
+- Código: o padrão da AllSets já está aplicado (ver seção "Padrão AllSets").
 - Pacote (e-mail e .zip): corte_dxf/<CODIGO>.dxf (um por peça, origem 0,0, código GRAVADO DENTRO da peça na camada GRAVACAO — web/gravacao.js: fonte de traço simples (linha única, não depende de fonte no CAM), tamanho/posição automáticos (maior bloco que cabe fora dos furos, horizontal ou vertical, 1–3 linhas, 80% do máximo, folga de meia letra, centralizado na parte mais folgada); se nem 2,5 mm cabe, vai embaixo da peça; prévia em magenta na imagem), fotos/foto_NN.png, resumo.csv (; e BOM, abre no Excel). Assunto: cliente + veículo.
 - O código é gerado na hora de enviar com a ordem ATUAL (dá para corrigir o carro depois das fotos).
 - Tela das peças (02/12/2026): número DENTRO de cada peça (Gravacao.pontoInterno), toque na peça na imagem abre o painel fixo embaixo (◀ ▶, copiar espessura/vidro da anterior, espessura em todas); lista-resumo com ✓/○; peça selecionada em amarelo.
@@ -62,12 +62,19 @@ Ordem dos scripts no `index.html` importa: `lib/cv.js`, `lib/aruco.js`, `lib/rib
 - Código da peça de aço: `<PREFIXO> <ESP×10> <NN><PEÇA><L|R> 00`, ex. `ATTOA826 25 01COAL 00` (web/ordem.js, CODE_TEMPLATE_DEFAULT). NN segue a ORDEM DA LISTA OFICIAL (62 peças, web/allsets-padroes.js), L e R consecutivos, começa em "Nº inicial". Prefixo = digitado ou (código do modelo + 2 últimos dígitos do ano; sem carro: CARRO26). Molde = L (Diego tira do lado esquerdo), R = espelho.
 - Suporte de vidro: `<PREFIXO> 10 <NN>SV<D|T><L|R> 00 <16|22> - <MARCA>` (template separado, usado quando a peça é marcada como vidro).
 - FASE 2 FEITA (02/12/2026): `web/regularizar.js` = port do `Regularize.cs` (retas + arcos tangentes, R3→R2, retângulo perfeito nos recortes, furos Ø8/10/12/13/16). Ligado em `buildVectorView` (app.js, `regularizarLoops`), checkbox "Geometria estilo João" (padrão ligado). Desvio medido ANTES dos raios de canto; se passar de 4 mm mantém o contorno traçado. R3 em ponta aguda encurta a ponta (~2 mm a 74°, ~5,6 mm a 41°): é a regra do João. Teste: `dev-tests/test_regularizar.js`. Ainda sem alívio Ø2 nem dobras (fase 3).
-- Próximas fases (3: dobras/alívio; 4: saída DXF 2010) (decisão do usuário pendente): geometria "estilo João" (Regularize.cs: retas+arcos tangentes, R3/R2, alívio Ø2, furos Ø8/10/12/13/16), dobras (tinta verde → camada 2), saída DXF 2010 em LINE/ARC com camadas 0/2/"ALLSETS - Gravação" (texto × traço a decidir).
+- PRÓXIMAS FASES: 3 = dobras (tinta verde → camada 2, só dentro do material) e alívio Ø2; 4 = saída DXF 2010 em LINE/ARC soltos com camadas `0`/`2`/`ALLSETS - Gravação`. Decisões pendentes do usuário: código dentro da peça como TEXTO (padrão deles) ou TRAÇO (hoje).
 - Lista oficial tem códigos repetidos (CPD nos itens 32 e 35; CPT nos 33 e 36) e o item 04 sem espessura: perguntar.
+
+## Máquinas e publicação (03/12/2026)
+- O projeto foi transferido de máquina por pendrive. As atualizações do site passam a sair da máquina NOVA. Antes de mexer, rode `git pull`; não publicar das duas ao mesmo tempo.
+- Publicar = `git push origin main` (GitHub Actions → GitHub Pages: https://renatomiguelmgc-beep.github.io/MoldeFlat/). SEMPRE conferir o resultado: o deploy já falhou 2 vezes por erro passageiro do GitHub; nesse caso, `git commit --allow-empty` + push. Conferência: o rodapé do site mostra a versão nova.
+- Testes de ponta a ponta no navegador: ver `dev-tests/LEIA-ME.md` (`make_synthetic_ordem.js` + `harness_ordem.js`, servidor na RAIZ do projeto e abrir `/web/`; para pular o login no teste local o harness já cuida).
 
 ## Pendências
 
 - O botão de baixar DXF sumiu no celular de um usuário (não reproduzido; há faixa de erro na tela e vetorização com fallback sem arcos).
 - Confirmar raio nominal do "raio mais aberto"; medir o tapete 90x120 impresso e calibrar `print_scale`; validar com peça física real (≤ 1 mm) e a simetria com peças reais.
 - Possíveis melhorias (não pedidas): retificar bordas onduladas de peça cortada à mão, README mais completo.
-- Migração para o domínio da AllSets: `MIGRACAO_ALLSETS.md`.
+- Migração para o domínio da AllSets: `MIGRACAO_ALLSETS.md` (domínio ainda não informado; Firebase novo ainda não criado).
+- Quadro novo impresso (98 x 148): falta conferir com trena (820 / 1320 mm) e validar precisão com peça de medida conhecida.
+- Comparar a geometria estilo João com um desenho real do João da mesma peça (meta: desvio médio ≤ 1 mm).
