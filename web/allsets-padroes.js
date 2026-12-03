@@ -1,503 +1,105 @@
-/* Padrões da AllSets (lista oficial de peças de aço, 62 itens, e fabricantes/modelos de vidro).
- * Fonte: ALLCAD (tools/codigos_pecas.tsv e SUPORTE DE VIDROS/*.txt), copiado em 02/12/2026.
- * Vira o cadastro inicial do app; depois será trocado pelos dados do sistema da AllSets. */
+/* Padrões da AllSets: lista oficial de peças de aço (65 itens, enviada pelo usuário em 03/12/2026),
+ * marcas/modelos de carro (base inicial) e fabricantes/modelos de vidro (do ALLCAD).
+ * Vira o cadastro inicial do app; depois será trocado pelos dados do sistema da AllSets.
+ * Peça: cod = código base (+ L/R quando é par); codU = código quando a peça é única/central (ex.: PBSC, SAIA, TAPT);
+ * cod vazio = código ainda a definir. */
+const ALLSETS_PADROES_VERSAO = "2026-12-03";
 const ALLSETS_PECAS = [
- {
-  "ordem": 1,
-  "nome": "Parabrisa",
-  "cod": "PBS",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": "L/R (PBSC = central)"
- },
- {
-  "ordem": 2,
-  "nome": "Base da Proteção de Câmera",
-  "cod": "BPCM",
-  "lados": "U",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 3,
-  "nome": "Caixinha da Proteção de Câmera",
-  "cod": "CPCM",
-  "lados": "U",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 4,
-  "nome": "Entrada de Ar em Duas Peças",
-  "cod": "ENA",
-  "lados": "LR",
-  "esp": "",
-  "nota": ""
- },
- {
-  "ordem": 5,
-  "nome": "Entrada de Ar Peça Única",
-  "cod": "ENTA",
-  "lados": "U",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 6,
-  "nome": "Churrasqueira",
-  "cod": "CHUR",
-  "lados": "U",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 7,
-  "nome": "Coluna A",
-  "cod": "COA",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 8,
-  "nome": "Coluna B",
-  "cod": "COB",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 9,
-  "nome": "Coluna C Superior",
-  "cod": "CCS",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 10,
-  "nome": "Coluna C Inferior (Pé de Pato)",
-  "cod": "CCI",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 11,
-  "nome": "Coluna D",
-  "cod": "COD",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 12,
-  "nome": "Longarina A",
-  "cod": "LOA",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 13,
-  "nome": "Longarina B",
-  "cod": "LOB",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 14,
-  "nome": "Longarina C",
-  "cod": "LOC",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 15,
-  "nome": "Travessa Frontal",
-  "cod": "TRAF",
-  "lados": "U",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 16,
-  "nome": "Travessa Central",
-  "cod": "TRAC",
-  "lados": "U",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 17,
-  "nome": "Travessa Traseira",
-  "cod": "TRAT",
-  "lados": "U",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 18,
-  "nome": "Overlap do Quarter",
-  "cod": "OVQ",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 19,
-  "nome": "Aço Superior do Quarter",
-  "cod": "ASQ",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 20,
-  "nome": "Aço Inferior do Quarter",
-  "cod": "AIQ",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 21,
-  "nome": "Aço Lateral do Quarter",
-  "cod": "ALQ",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 22,
-  "nome": "Complemento Inferior de Overlap de Quarter",
-  "cod": "OVI",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 23,
-  "nome": "Complemento Lateral de Overlap de Quarter",
-  "cod": "OVL",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 24,
-  "nome": "Aro de Acabamento do Quarter",
-  "cod": "AAQ",
-  "lados": "LR",
-  "esp": "1",
-  "nota": ""
- },
- {
-  "ordem": 25,
-  "nome": "Saída de Ar",
-  "cod": "SAA",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": "L/R (SAIA = unica)"
- },
- {
-  "ordem": 26,
-  "nome": "Proteção de Maçaneta Dianteira (Guitarra Dianteira)",
-  "cod": "PMD",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 27,
-  "nome": "Proteção de Maçaneta Traseira (Guitarra Traseira)",
-  "cod": "PMT",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 28,
-  "nome": "Barra Superior de Porta Dianteira",
-  "cod": "SPD",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 29,
-  "nome": "Barra Superior de Porta Traseira",
-  "cod": "SPT",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 30,
-  "nome": "Barra de Porta Dianteira",
-  "cod": "BPD",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 31,
-  "nome": "Barra de Porta Traseira",
-  "cod": "BPT",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 32,
-  "nome": "Complemento de Porta Dianteira",
-  "cod": "CPD",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 33,
-  "nome": "Complemento de Porta Traseira",
-  "cod": "CPT",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 34,
-  "nome": "Retrovisor Lateral",
-  "cod": "REL",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 35,
-  "nome": "Coluna de Porta Dianteira",
-  "cod": "CPD",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 36,
-  "nome": "Coluna de Porta Traseira",
-  "cod": "CPT",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 37,
-  "nome": "Aro de Colagem do Teto Solar (Arinho do teto)",
-  "cod": "ACTS",
-  "lados": "U",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 38,
-  "nome": "Steel do Teto Solar Dianteiro",
-  "cod": "STSD",
-  "lados": "U",
-  "esp": "2",
-  "nota": ""
- },
- {
-  "ordem": 39,
-  "nome": "Steel do Teto Solar Lateral",
-  "cod": "STS",
-  "lados": "LR",
-  "esp": "2",
-  "nota": ""
- },
- {
-  "ordem": 40,
-  "nome": "Steel do Teto Solar Traseiro",
-  "cod": "STST",
-  "lados": "U",
-  "esp": "2",
-  "nota": ""
- },
- {
-  "ordem": 41,
-  "nome": "Steel do Teto Solar (Peça Única)",
-  "cod": "STTS",
-  "lados": "U",
-  "esp": "2",
-  "nota": ""
- },
- {
-  "ordem": 42,
-  "nome": "Estrutura Teto Solar (Peça Única)",
-  "cod": "ETSL",
-  "lados": "U",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 43,
-  "nome": "Estrutura Frontal de Teto Solar",
-  "cod": "EFTS",
-  "lados": "U",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 44,
-  "nome": "Estrutura Traseira de Teto Solar",
-  "cod": "ETTS",
-  "lados": "U",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 45,
-  "nome": "Estrutura Lateral de Teto Solar",
-  "cod": "ELT",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 46,
-  "nome": "Overlap Tampa Traseira",
-  "cod": "OVTT",
-  "lados": "U",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 47,
-  "nome": "Tampa de Porta Traseira",
-  "cod": "TPT",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": "L/R (TAPT = unica)"
- },
- {
-  "ordem": 48,
-  "nome": "Lanterna do Porta Malas",
-  "cod": "LAN",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 49,
-  "nome": "Steel Lateral do Vigia",
-  "cod": "VGA",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 50,
-  "nome": "Steel Superior do Vigia",
-  "cod": "VGAS",
-  "lados": "U",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 51,
-  "nome": "Steel Inferior do Vigia",
-  "cod": "VGAI",
-  "lados": "U",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 52,
-  "nome": "Steel Lateral do Quarter",
-  "cod": "QUA",
-  "lados": "LR",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 53,
-  "nome": "Steel Superior do Quarter",
-  "cod": "QUAS",
-  "lados": "U",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 54,
-  "nome": "Steel Inferior do Quarter",
-  "cod": "QUAI",
-  "lados": "U",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 55,
-  "nome": "Limpador Vigia",
-  "cod": "LVGA",
-  "lados": "U",
-  "esp": "2.5",
-  "nota": ""
- },
- {
-  "ordem": 56,
-  "nome": "Lanterna Coluna E",
-  "cod": "LCE",
-  "lados": "LR",
-  "esp": "2",
-  "nota": ""
- },
- {
-  "ordem": 57,
-  "nome": "Caixa de Carregador",
-  "cod": "CAIC",
-  "lados": "U",
-  "esp": "2",
-  "nota": ""
- },
- {
-  "ordem": 58,
-  "nome": "Suporte de Vidro Dianteiro",
-  "cod": "SVD",
-  "lados": "LR",
-  "esp": "1",
-  "nota": ""
- },
- {
-  "ordem": 59,
-  "nome": "Suporte de Vidro Traseiro",
-  "cod": "SVT",
-  "lados": "LR",
-  "esp": "1",
-  "nota": ""
- },
- {
-  "ordem": 60,
-  "nome": "Proteção de Fechadura Dianteira",
-  "cod": "PFD",
-  "lados": "LR",
-  "esp": "2",
-  "nota": ""
- },
- {
-  "ordem": 61,
-  "nome": "Proteção de Fechadura Traseira",
-  "cod": "PFT",
-  "lados": "LR",
-  "esp": "2",
-  "nota": ""
- },
- {
-  "ordem": 62,
-  "nome": "Suporte de Airbag",
-  "cod": "SUA",
-  "lados": "LR",
-  "esp": "2",
-  "nota": ""
- }
+ {"ordem":1,"nome":"Parabrisa","cod":"PBS","lados":"LR","esp":"2.5","codTxt":"PBSL / PBSR / PBSC","codU":"PBSC"},
+ {"ordem":2,"nome":"Base da Proteção de Câmera","cod":"BPCM","lados":"U","esp":"2.5","codTxt":"BPCM"},
+ {"ordem":3,"nome":"Caixinha da Proteção de Câmera","cod":"CPCM","lados":"U","esp":"2.5","codTxt":"CPCM"},
+ {"ordem":4,"nome":"Entrada de Ar em Duas Peças","cod":"ENA","lados":"LR","esp":"","codTxt":"ENAL / ENAR"},
+ {"ordem":5,"nome":"Entrada de Ar Peça única","cod":"ENTA","lados":"U","esp":"2.5","codTxt":"ENTA"},
+ {"ordem":6,"nome":"Churrasqueira","cod":"CHUR","lados":"U","esp":"2.5","codTxt":"CHUR"},
+ {"ordem":7,"nome":"Coluna A","cod":"COA","lados":"LR","esp":"2.5","codTxt":"COAL / COAR"},
+ {"ordem":8,"nome":"Coluna B","cod":"COB","lados":"LR","esp":"2.5","codTxt":"COBL / COBR"},
+ {"ordem":9,"nome":"Coluna C Superior","cod":"CCS","lados":"LR","esp":"2.5","codTxt":"CCSL / CCSR"},
+ {"ordem":10,"nome":"Coluna C Inferior (Pé de Pato)","cod":"CCI","lados":"LR","esp":"2.5","codTxt":"CCIL / CCIR"},
+ {"ordem":11,"nome":"Coluna D","cod":"COD","lados":"LR","esp":"2.5","codTxt":"CODL / CODR"},
+ {"ordem":12,"nome":"Longarina A","cod":"LOA","lados":"LR","esp":"2.5","codTxt":"LOAL / LOAR"},
+ {"ordem":13,"nome":"Longarina B","cod":"LOB","lados":"LR","esp":"2.5","codTxt":"LOBL / LOBR"},
+ {"ordem":14,"nome":"Longarina C","cod":"LOC","lados":"LR","esp":"2.5","codTxt":"LOCL / LOCR"},
+ {"ordem":15,"nome":"Travessa Frontal (Peça única)","cod":"TRAF","lados":"U","esp":"2.5","codTxt":"TRAF"},
+ {"ordem":16,"nome":"Travessa Frontal (Duas peças)","cod":"TRF","lados":"LR","esp":"2.5","codTxt":"TRFL / TRFR"},
+ {"ordem":17,"nome":"Travessa Central (Peça única)","cod":"TRAC","lados":"U","esp":"2.5","codTxt":"TRAC"},
+ {"ordem":18,"nome":"Travessa Traseira (Peça única)","cod":"TRAT","lados":"U","esp":"2.5","codTxt":"TRAT"},
+ {"ordem":19,"nome":"Overlap do Quarter","cod":"OVQ","lados":"LR","esp":"2.5","codTxt":"OVQL / OVQR"},
+ {"ordem":20,"nome":"Aço Superior do Quarter","cod":"ASQ","lados":"LR","esp":"2.5","codTxt":"ASQL / ASQR"},
+ {"ordem":21,"nome":"Aço Inferior do Quarter","cod":"AIQ","lados":"LR","esp":"2.5","codTxt":"AIQL / AIQR"},
+ {"ordem":22,"nome":"Aço Lateral do Quarter","cod":"ALQ","lados":"LR","esp":"2.5","codTxt":"ALQL / ALQR"},
+ {"ordem":23,"nome":"Complemento Inferior de Overlap de Quarter","cod":"OVI","lados":"LR","esp":"2.5","codTxt":"OVIL / OVIR"},
+ {"ordem":24,"nome":"Complemento Lateral de Overlap de Quarter","cod":"OVL","lados":"LR","esp":"2.5","codTxt":"OVLL / OVLR"},
+ {"ordem":25,"nome":"Aro de Acabamento do Quarter","cod":"AAQ","lados":"LR","esp":"1","codTxt":"AAQL / AAQR"},
+ {"ordem":26,"nome":"Saída de ar","cod":"SAA","lados":"LR","esp":"2.5","codTxt":"SAAL / SAAR ou SAIA","codU":"SAIA"},
+ {"ordem":27,"nome":"Proteção de Maçaneta Dianteira (Guitarra Dianteira)","cod":"PMD","lados":"LR","esp":"2.5","codTxt":"PMDL / PMDR"},
+ {"ordem":28,"nome":"Proteção de Maçaneta Traseira (Guitarra Traseira)","cod":"PMT","lados":"LR","esp":"2.5","codTxt":"PMTL / PMTR"},
+ {"ordem":29,"nome":"Barra Superior de Porta Dianteira","cod":"SPD","lados":"LR","esp":"2.5","codTxt":"SPDL / SPDR"},
+ {"ordem":30,"nome":"Barra Superior de Porta Traseira","cod":"SPT","lados":"LR","esp":"2.5","codTxt":"SPTL / SPTR"},
+ {"ordem":31,"nome":"Barra de Porta Dianteira","cod":"BPD","lados":"LR","esp":"2.5","codTxt":"BPDL / BPDR"},
+ {"ordem":32,"nome":"Barra de Porta Traseira","cod":"BPT","lados":"LR","esp":"2.5","codTxt":"BPTL / BPTR"},
+ {"ordem":33,"nome":"Complemento de Porta Dianteira","cod":"","lados":"LR","esp":"2.5","codTxt":"A definir"},
+ {"ordem":34,"nome":"Complemento de Porta Traseira","cod":"","lados":"LR","esp":"2.5","codTxt":"A definir"},
+ {"ordem":35,"nome":"Retrovisor lateral","cod":"REL","lados":"LR","esp":"2.5","codTxt":"RELL / RELR"},
+ {"ordem":36,"nome":"Coluna de Porta Dianteira","cod":"CPD","lados":"LR","esp":"2.5","codTxt":"CPDL / CPDR"},
+ {"ordem":37,"nome":"Coluna de Porta Traseira","cod":"CPT","lados":"LR","esp":"2.5","codTxt":"CPTL / CPTR"},
+ {"ordem":38,"nome":"Aro de Colagem do Teto Solar (Arinho do teto)","cod":"ACTS","lados":"U","esp":"2.5","codTxt":"ACTS"},
+ {"ordem":39,"nome":"Steel do Teto Solar Dianteiro","cod":"STSD","lados":"U","esp":"2","codTxt":"STSD"},
+ {"ordem":40,"nome":"Steel do Teto Solar Lateral","cod":"STS","lados":"LR","esp":"2","codTxt":"STSL / STSR"},
+ {"ordem":41,"nome":"Steel do Teto Solar Traseiro","cod":"STST","lados":"U","esp":"2","codTxt":"STST"},
+ {"ordem":42,"nome":"Steel do Teto Solar (Peça única)","cod":"STTS","lados":"U","esp":"2","codTxt":"STTS"},
+ {"ordem":43,"nome":"Estrutura Teto solar (Peça única)","cod":"ETSL","lados":"U","esp":"2.5","codTxt":"ETSL"},
+ {"ordem":44,"nome":"Estrutura Frontal de Teto Solar","cod":"EFTS","lados":"U","esp":"2.5","codTxt":"EFTS"},
+ {"ordem":45,"nome":"Estrutura Traseira de Teto Solar","cod":"ETTS","lados":"U","esp":"2.5","codTxt":"ETTS"},
+ {"ordem":46,"nome":"Estrutura Lateral de Teto Solar","cod":"ELT","lados":"LR","esp":"2.5","codTxt":"ELTL / ELTR"},
+ {"ordem":47,"nome":"Overlap Tampa Traseira (Peça única)","cod":"OVTT","lados":"U","esp":"2.5","codTxt":"OVTT"},
+ {"ordem":48,"nome":"Overlap Tampa Traseira (Duas peças)","cod":"OVT","lados":"LR","esp":"2.5","codTxt":"OVTL / OVTR"},
+ {"ordem":49,"nome":"Tampa de Porta Traseira","cod":"TPT","lados":"LR","esp":"2.5","codTxt":"TAPT ou TPTL / TPTR","codU":"TAPT"},
+ {"ordem":50,"nome":"Lanterna do Porta Malas","cod":"LAN","lados":"LR","esp":"2.5","codTxt":"LANL / LANR"},
+ {"ordem":51,"nome":"Steel Lateral do Vigia","cod":"VGA","lados":"LR","esp":"2.5","codTxt":"VGAL / VGAR"},
+ {"ordem":52,"nome":"Steel Superior do Vigia","cod":"VGAS","lados":"U","esp":"2.5","codTxt":"VGAS"},
+ {"ordem":53,"nome":"Steel Inferior do Vigia","cod":"VGAI","lados":"U","esp":"2.5","codTxt":"VGAI"},
+ {"ordem":54,"nome":"Steel Lateral do Quarter","cod":"QUA","lados":"LR","esp":"2.5","codTxt":"QUAL / QUAR"},
+ {"ordem":55,"nome":"Steel Superior do Quarter","cod":"QUAS","lados":"U","esp":"2.5","codTxt":"QUAS"},
+ {"ordem":56,"nome":"Steel Inferior do Quarter","cod":"QUAI","lados":"U","esp":"2.5","codTxt":"QUAI"},
+ {"ordem":57,"nome":"Limpador Vigia","cod":"LVGA","lados":"U","esp":"2.5","codTxt":"LVGA"},
+ {"ordem":58,"nome":"Lanterna Coluna E","cod":"LCE","lados":"LR","esp":"2","codTxt":"LCEL / LCER"},
+ {"ordem":59,"nome":"Caixa de Carregador","cod":"CAIC","lados":"U","esp":"2","codTxt":"CAIC"},
+ {"ordem":60,"nome":"Suporte de Vidro Dianteiro","cod":"SVD","lados":"LR","esp":"1","codTxt":"SVDL / SVDR"},
+ {"ordem":61,"nome":"Suporte de Vidro Traseiro","cod":"SVT","lados":"LR","esp":"1","codTxt":"SVTL / SVTR"},
+ {"ordem":62,"nome":"Proteção de Fechadura Dianteira","cod":"PFD","lados":"LR","esp":"2","codTxt":"PFDL / PFDR"},
+ {"ordem":63,"nome":"Proteção de Fechadura Traseira","cod":"PFT","lados":"LR","esp":"2","codTxt":"PFTL / PFTR"},
+ {"ordem":64,"nome":"Proteção do PQP","cod":"PQP","lados":"LR","esp":"2.5","codTxt":"PQPL / PQPR"},
+ {"ordem":65,"nome":"Suporte de Airbag","cod":"SUA","lados":"LR","esp":"2","codTxt":"SUAL / SUAR"}
 ];
+const ALLSETS_CARROS = {
+ "Audi":["A4","A5","A6","Q3","Q5","Q7","Q8","e-tron","Q8 e-tron"],
+ "BMW":["Série 3","Série 5","X1","X2","X3","X4","X5","X6","X7","iX","iX1","iX3"],
+ "BYD":["Atto 8","Dolphin","Dolphin Mini","Han","King","Seal","Shark","Song Plus","Song Pro","Tan","Yuan Plus","Yuan Pro"],
+ "Caoa Chery":["Tiggo 5X","Tiggo 7","Tiggo 8"],
+ "Chevrolet":["Blazer EV","Equinox","Montana","Onix","S10","Silverado","Spin","Tahoe","Tracker","Trailblazer"],
+ "Denza":["B5","D9"],
+ "Fiat":["Fastback","Pulse","Strada","Titano","Toro"],
+ "Ford":["Bronco Sport","F-150","Maverick","Mustang Mach-E","Ranger","Territory"],
+ "GWM":["Haval H6","Haval H9","Haval Jolion","Ora 03","Poer","Tank 300"],
+ "Honda":["City","Civic","CR-V","HR-V","ZR-V"],
+ "Hyundai":["Creta","HB20","Santa Fe","Tucson"],
+ "Jeep":["Avenger","Commander","Compass","Grand Cherokee","Renegade","Wrangler"],
+ "Kia":["Carnival","Niro","Sorento","Sportage","Stonic"],
+ "Land Rover":["Defender","Discovery","Discovery Sport","Range Rover","Range Rover Evoque","Range Rover Sport","Range Rover Velar"],
+ "Lexus":["ES","NX","RX","UX"],
+ "Mercedes-Benz":["Classe C","Classe E","Classe S","EQE SUV","GLA","GLB","GLC","GLE","GLS"],
+ "Mini":["Countryman"],
+ "Mitsubishi":["Eclipse Cross","L200 Triton","Outlander","Pajero Sport"],
+ "Nissan":["Frontier","Kicks","Sentra"],
+ "Omoda Jaecoo":["Jaecoo 7","Omoda E5"],
+ "Peugeot":["208","2008","3008"],
+ "Porsche":["Cayenne","Macan","Panamera","Taycan"],
+ "RAM":["1500","2500","3500","Rampage"],
+ "Renault":["Duster","Kardian","Oroch"],
+ "Toyota":["Camry","Corolla","Corolla Cross","Hilux","Land Cruiser Prado","RAV4","SW4","Yaris"],
+ "Volkswagen":["Amarok","Jetta","Nivus","Polo","T-Cross","Taos","Tiguan","Virtus"],
+ "Volvo":["EX30","XC40","XC60","XC90"],
+ "Zeekr":["001","X"]
+};
 const ALLSETS_VIDRO_FAB = ["SERGLASS", "AGP", "AG", "ANGLOGLASS", "ARGUS", "ARMOGLASS", "B3GLASS", "BLINDACO", "FANAVID", "GEPCO", "GLASSHIELD", "HIGHGLASS", "INBRAGLASS", "INOVAGLASS", "IRONGLASS", "LIDERGLASS", "MDVGLASS", "MLAYER", "NEWGLASS", "OGARA", "OPERAGLASS", "POWERGLASS", "PROJETIL", "PROTECHTOR", "SAFEWAYGLASS", "SCAPEGLASS", "SILVERGLASS", "UNIGLASS", "VANTECHGLASS"];
 const ALLSETS_VIDRO_MOD = [{"fab": "HIGHGLASS", "nome": "EXTRA CLEAR"}, {"fab": "HIGHGLASS", "nome": "GRAFFENO"}, {"fab": "SERGLASS", "nome": "INFINITY"}, {"fab": "AGP", "nome": "IB33"}, {"fab": "AGP", "nome": "B33"}, {"fab": "AG", "nome": "NEO SLIM"}, {"fab": "AG", "nome": "FUMÊ"}];

@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>MoldeFlat</title>
-<link rel="stylesheet" href="style.css" />
+<link rel="stylesheet" href="style.css?v=2026-12-03.1" />
 
 <!-- PWA: instalar na tela inicial -->
 <link rel="manifest" href="manifest.json" />
@@ -66,10 +66,10 @@
       <h2>Ordem: cliente e veículo</h2>
     </div>
     <div class="peca-grid">
-      <label class="peca-field"><span>Cliente</span><input id="ordem_cliente" class="email-input" list="dl_clientes" autocomplete="off" /></label>
-      <label class="peca-field"><span>Marca</span><input id="ordem_marca" class="email-input" list="dl_marcas" autocomplete="off" placeholder="ex.: Toyota" /></label>
-      <label class="peca-field"><span>Modelo</span><input id="ordem_modelo" class="email-input" list="dl_modelos" autocomplete="off" placeholder="ex.: Hilux" /></label>
-      <label class="peca-field"><span>Versão</span><input id="ordem_versao" class="email-input" list="dl_versoes" autocomplete="off" placeholder="ex.: SRX" /></label>
+      <label class="peca-field"><span>Cliente</span><input id="ordem_cliente" class="email-input" autocomplete="off" placeholder="toque para ver a lista" /></label>
+      <label class="peca-field"><span>Marca</span><input id="ordem_marca" class="email-input" autocomplete="off" placeholder="digite ou escolha (ex.: Toyota)" /></label>
+      <label class="peca-field"><span>Modelo</span><input id="ordem_modelo" class="email-input" autocomplete="off" placeholder="modelos da marca (ex.: Hilux)" /></label>
+      <label class="peca-field"><span>Versão</span><input id="ordem_versao" class="email-input" autocomplete="off" placeholder="ex.: SRX" /></label>
       <label class="peca-field"><span>Ano</span><input id="ordem_ano" class="email-input" inputmode="numeric" autocomplete="off" placeholder="ex.: 2025" /></label>
       <label class="peca-field"><span>Prefixo do código</span><input id="ordem_prefixo" class="email-input" autocomplete="off" placeholder="automático" /></label>
       <label class="peca-field"><span>Nº inicial (NN)</span><input id="ordem_nInicial" class="email-input" inputmode="numeric" autocomplete="off" placeholder="1" /></label>
@@ -77,7 +77,7 @@
     </div>
     <p id="ordemResumo" class="hint ordem-resumo"></p>
     <div class="result-actions">
-      <button id="btnNovaOrdem" class="btn btn-ghost btn-sm" type="button">Nova ordem</button>
+      <button id="btnNovaOrdem" class="btn btn-ghost btn-sm" type="button">Novo carro (nova ordem)</button>
     </div>
     <details class="cad-box">
       <summary>Cadastros (clientes, carros, peças, vidros) e formato do código</summary>
@@ -237,22 +237,32 @@
   <section id="step-batch" class="step hidden">
     <div class="step-head">
       <span class="step-badge step-badge-ok">★</span>
-      <h2 id="batchTitle">Fotos guardadas</h2>
+      <h2 id="batchTitle">Fotos do carro</h2>
     </div>
+    <p id="batchCarro" class="hint ordem-resumo"></p>
     <div id="batchList" class="batch-list"></div>
-    <div class="result-actions">
-      <button id="btnBatchEmail" class="btn btn-primary">✉ Enviar todas por e-mail</button>
-      <button id="btnBatchShare" class="btn btn-secondary">Compartilhar todas</button>
-      <button id="btnBatchZip" class="btn btn-secondary">Baixar todas (.zip)</button>
-      <button id="btnBatchShareZip" class="btn btn-secondary">Compartilhar .zip</button>
-      <button id="btnBatchMore" class="btn btn-secondary">Fotografar outro molde</button>
-      <button id="btnBatchClear" class="btn btn-ghost">Apagar tudo</button>
-    </div>
+    <p class="hint">Um carro inteiro costuma precisar de 2 ou 3 fotos: fotografe todas e envie de uma vez. Todas vão numa pasta só, com o nome do carro.</p>
     <div class="email-box">
       <label class="email-label" for="emailBatchTo">E-mail de destino (o mesmo é lembrado nas duas telas)</label>
       <input id="emailBatchTo" class="email-input" type="text" inputmode="email" autocomplete="email" placeholder="e-mail de destino (opcional)" />
-      <p id="emailBatchStatus" class="hint email-status"></p>
     </div>
+    <div class="result-actions">
+      <button id="btnBatchEmail" class="btn btn-primary">✉ Enviar o carro: fotos + arquivos de corte</button>
+      <button id="btnBatchEmailFotos" class="btn btn-secondary">✉ Enviar o carro: só as fotos</button>
+    </div>
+    <p id="emailBatchStatus" class="hint email-status"></p>
+    <div class="result-actions">
+      <button id="btnBatchMore" class="btn btn-secondary">Fotografar outra parte do carro</button>
+    </div>
+    <details class="cad-box">
+      <summary>Outras opções (baixar, compartilhar, apagar)</summary>
+      <div class="result-actions">
+        <button id="btnBatchShare" class="btn btn-secondary">Compartilhar as fotos</button>
+        <button id="btnBatchZip" class="btn btn-secondary">Baixar a pasta (.zip)</button>
+        <button id="btnBatchShareZip" class="btn btn-secondary">Compartilhar a pasta (.zip)</button>
+        <button id="btnBatchClear" class="btn btn-ghost">Apagar todas as fotos</button>
+      </div>
+    </details>
   </section>
 
 </main>
@@ -278,20 +288,20 @@
 
 <footer class="footer">
   <p>100% local no navegador — nenhuma foto é enviada a servidor algum. Ordem e cadastros ficam salvos neste aparelho.</p>
-  <p>versão 2026-12-02.3</p>
+  <p>versão 2026-12-03.1</p>
 </footer>
 
 </div>
 
-<script src="lib/cv.js?v=2026-12-02.3"></script>
-<script src="lib/aruco.js?v=2026-12-02.3"></script>
-<script src="lib/ribbon.js?v=2026-12-02.3"></script>
-<script src="regularizar.js?v=2026-12-02.3"></script>
-<script src="app.js?v=2026-12-02.3"></script>
-<script src="gravacao.js?v=2026-12-02.3"></script>
-<script src="allsets-padroes.js?v=2026-12-02.3"></script>
-<script src="ordem.js?v=2026-12-02.3"></script>
-<script src="firebase-config.js?v=2026-12-02.3"></script>
-<script src="auth.js?v=2026-12-02.3"></script>
+<script src="lib/cv.js?v=2026-12-03.1"></script>
+<script src="lib/aruco.js?v=2026-12-03.1"></script>
+<script src="lib/ribbon.js?v=2026-12-03.1"></script>
+<script src="regularizar.js?v=2026-12-03.1"></script>
+<script src="app.js?v=2026-12-03.1"></script>
+<script src="gravacao.js?v=2026-12-03.1"></script>
+<script src="allsets-padroes.js?v=2026-12-03.1"></script>
+<script src="ordem.js?v=2026-12-03.1"></script>
+<script src="firebase-config.js?v=2026-12-03.1"></script>
+<script src="auth.js?v=2026-12-03.1"></script>
 </body>
 </html>

@@ -57,6 +57,13 @@ Ordem dos scripts no `index.html` importa: `lib/cv.js`, `lib/aruco.js`, `lib/rib
 - Tela das peças (02/12/2026): número DENTRO de cada peça (Gravacao.pontoInterno), toque na peça na imagem abre o painel fixo embaixo (◀ ▶, copiar espessura/vidro da anterior, espessura em todas); lista-resumo com ✓/○; peça selecionada em amarelo.
 - Exportações extras na tela de resultado: foto com contornos (JPG), SVG com a foto embutida, DXF + foto (.zip) com LEIA-ME de como anexar (IMAGEATTACH em 0,0). DXF com IMAGE embutida (R2000) NÃO foi feito: precisa de objetos com handles e não dá para testar aqui.
 
+## Lista de peças, carros e pasta do carro (03/12/2026, versão 2026-12-03.1)
+- Lista oficial NOVA de **65 peças** enviada pelo usuário (substitui a de 62 do ALLCAD; a numeração mudou). Em `web/allsets-padroes.js` (`ALLSETS_PADROES_VERSAO`): `cod` = base (+L/R se par), `codU` = código quando é única/central (PBSC, SAIA, TAPT), `cod` vazio = "A definir" (itens 33 e 34) → sai `XXXX` e o envio avisa. Ao mudar a lista, suba `ALLSETS_PADROES_VERSAO`: o app troca as peças oficiais no aparelho e mantém as digitadas à mão (sem nº).
+- `ALLSETS_CARROS`: base inicial de marcas/modelos (escolhida por mim, não pela AllSets); o que for digitado e não existir entra no cadastro.
+- Campos com lista + filtro (`attachCombo` em ordem.js): peça, cliente, marca, modelo (só da marca escolhida), versão, vidro. Filtra pelo COMEÇO das palavras ou pelo código. Substituiu os `<datalist>`.
+- Pasta do carro: as fotos guardadas = um carro (a ordem atual). O .zip tem uma pasta `MARCA_MODELO_ANO_PREFIXO/` com `fotos/<PREFIXO>_foto_1de3.jpg`, `corte_dxf/`, `resumo.csv`. Dois botões: "fotos + arquivos de corte" e "só as fotos" (`ordemPackage(items, "tudo"|"fotos")`). O e-mail continua saindo pelo compartilhar do celular (sem servidor): o usuário ainda escolhe o app de e-mail.
+- `style.css` agora também tem `?v=` (antes ficava em cache).
+
 ## Padrão AllSets (ALLCAD, 02/12/2026)
 - Material de referência veio do pendrive: `ALLCAD_importado/` (NO .gitignore, repositório é público; análise completa em `ALLCAD_importado/ANALISE_INTEGRACAO_MOLDEFLAT.md`). Não executar os .bat/.ps1/.cs de lá.
 - Código da peça de aço: `<PREFIXO> <ESP×10> <NN><PEÇA><L|R> 00`, ex. `ATTOA826 25 01COAL 00` (web/ordem.js, CODE_TEMPLATE_DEFAULT). NN segue a ORDEM DA LISTA OFICIAL (62 peças, web/allsets-padroes.js), L e R consecutivos, começa em "Nº inicial". Prefixo = digitado ou (código do modelo + 2 últimos dígitos do ano; sem carro: CARRO26). Molde = L (Diego tira do lado esquerdo), R = espelho.

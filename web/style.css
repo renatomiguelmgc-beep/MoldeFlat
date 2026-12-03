@@ -543,3 +543,15 @@ body.camera-mode .camera-actions {
 .sheet-body .peca-card { border: 0; background: transparent; padding: 0; margin: 0; }
 .sheet-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .peca-field-full { grid-column: 1 / -1; }
+
+/* lista com filtro (peça, marca, modelo, cliente, vidro) */
+.combo-list { grid-column: 1 / -1; margin-top: 4px; max-height: 240px; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  background: var(--panel-2); border: 1px solid var(--accent); border-radius: var(--radius-sm); }
+.combo-list.hidden { display: none; }
+.combo-opt { display: block; width: 100%; text-align: left; background: transparent; color: var(--text); border: 0;
+  border-bottom: 1px solid var(--border); padding: 10px 12px; font-size: 0.95rem; cursor: pointer; }
+.combo-opt:last-child { border-bottom: 0; }
+.combo-opt small { display: block; color: var(--muted); font-size: 0.78rem; margin-top: 2px; }
+.combo-opt:hover, .combo-opt:focus-visible { background: var(--accent-soft); outline: none; }
+.combo-opt.sel { background: var(--accent-soft); }
+.combo-empty { padding: 10px 12px; color: var(--muted); font-size: 0.85rem; }

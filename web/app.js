@@ -20,7 +20,7 @@
  * Configuração / estado
  * ------------------------------------------------------------------ */
 
-const APP_VERSION = "2026-12-02.3";
+const APP_VERSION = "2026-12-03.1";
 const DETECT_MAX_SIDE = 1400;   // 1a tentativa de detecção (rápida); se faltar marcador, tenta resoluções maiores
 const OUTPUT_TARGET_LONG = 2400; // lado maior da imagem retificada final (qualidade x tamanho de arquivo)
 const LEGEND_HEIGHT_MM = 25;     // faixa extra no rodapé da imagem final para a régua de escala
@@ -3630,8 +3630,9 @@ function renderBatch() {
     item.append(img, label, del);
     batchList.appendChild(item);
   }
-  batchTitle.textContent = "Fotos guardadas (" + batch.length + ")";
+  batchTitle.textContent = "Fotos do carro (" + batch.length + ")";
   batchSection.classList.toggle("hidden", batch.length === 0);
+  if (typeof renderBatchCarro === "function") renderBatchCarro();
 }
 
 async function removeFromBatch(id) {
@@ -3675,8 +3676,14 @@ btnBatchShare.addEventListener("click", async () => {
   }
 });
 
+let batchZipName = "";
 async function buildBatchZip() {
-  if (typeof ordemPackage === "function") return buildZip((await ordemPackage(batch)).files);
+  if (typeof ordemPackage === "function") {
+    const pkg = await ordemPackage(batch, "tudo");
+    batchZipName = pkg.zipName;
+    return buildZip(pkg.files);
+  }
+  batchZipName = "";
   const files = [];
   for (const b of batch) {
     files.push({ name: b.name, blob: b.blob });
@@ -3690,7 +3697,7 @@ async function buildBatchZip() {
 btnBatchShareZip.addEventListener("click", async () => {
   if (!batch.length) return;
   const zip = await buildBatchZip();
-  const file = new File([zip], "moldes_" + fileStamp(new Date()) + ".zip", { type: "application/zip" });
+  const file = new File([zip], batchZipName || "moldes_" + fileStamp(new Date()) + ".zip", { type: "application/zip" });
   if (!(navigator.canShare && navigator.canShare({ files: [file] }))) {
     alert("Este navegador não consegue compartilhar o .zip direto. Use \"Baixar todas (.zip)\" e envie o arquivo baixado.");
     return;
@@ -3708,7 +3715,7 @@ btnBatchZip.addEventListener("click", async () => {
   const url = URL.createObjectURL(zip);
   const a = document.createElement("a");
   a.href = url;
-  a.download = "moldes_" + fileStamp(new Date()) + ".zip";
+  a.download = batchZipName || "moldes_" + fileStamp(new Date()) + ".zip";
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 });
@@ -3756,7 +3763,8 @@ function triggerDownload(blob, filename) {
 }
 
 // items: [{ name, blob, dxf, svg, errPct }]
-async function sendByEmail(items, input, statusEl, buttons) {
+// modo: "tudo" (fotos + arquivos de corte) ou "fotos" (só as fotos)
+async function sendByEmail(items, input, statusEl, buttons, modo) {
   const say = (t) => { statusEl.textContent = t; };
   const to = input.value.split(/[,;\s]+/).filter(Boolean);
   const bad = to.find((a) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a));
@@ -3765,7 +3773,7 @@ async function sendByEmail(items, input, statusEl, buttons) {
   buttons.forEach((b) => { b.disabled = true; });
   try {
     say("Preparando os arquivos…");
-    const pkg = typeof ordemPackage === "function" ? await ordemPackage(items) : null;
+    const pkg = typeof ordemPackage === "function" ? await ordemPackage(items, modo) : null;
     if (pkg && pkg.avisos.length && !confirm("Atenção:\n- " + pkg.avisos.join("\n- ") + "\n\nEnviar assim mesmo?")) { say("Envio cancelado — complete os dados e envie de novo."); return; }
     const files = pkg ? pkg.files : [];
     if (!pkg) for (const it of items) {
@@ -3824,8 +3832,13 @@ btnEmail.addEventListener("click", async () => {
   await sendByEmail([item], emailTo, emailStatus, [btnEmail]);
 });
 
+const btnBatchEmailFotos = el("btnBatchEmailFotos");
+const batchItems = () => batch.map((b) => ({ name: b.name, blob: b.blob, errPct: b.errPct, dxf: b.dxf, svg: b.svg, pieces: b.pieces }));
 btnBatchEmail.addEventListener("click", () => {
-  sendByEmail(batch.map((b) => ({ name: b.name, blob: b.blob, errPct: b.errPct, dxf: b.dxf, svg: b.svg, pieces: b.pieces })), emailBatchTo, emailBatchStatus, [btnBatchEmail]);
+  sendByEmail(batchItems(), emailBatchTo, emailBatchStatus, [btnBatchEmail, btnBatchEmailFotos], "tudo");
+});
+btnBatchEmailFotos.addEventListener("click", () => {
+  sendByEmail(batchItems(), emailBatchTo, emailBatchStatus, [btnBatchEmail, btnBatchEmailFotos], "fotos");
 });
 
 /* ZIP-BEGIN — gerador de .zip simples (sem compressão: PNG já é comprimido) */

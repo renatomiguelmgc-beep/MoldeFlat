@@ -61,27 +61,47 @@ function loadCad() {
   if (!c) c = JSON.parse(JSON.stringify(CAD_DEFAULT));
   if (CODE_TEMPLATE_ANTIGOS.includes(c.template)) c.template = CODE_TEMPLATE_DEFAULT;
   if (!c.templateVidro) c.templateVidro = CODE_TEMPLATE_VIDRO_DEFAULT;
-  if (!c.padroesAllsets) mesclarPadroesAllsets(c);
+  if (c.padroesAllsets !== padroesVersao()) mesclarPadroesAllsets(c);
   return c;
 }
-// junta a lista oficial da AllSets (peças e vidros) ao cadastro sem apagar nada do que já existe
+const padroesVersao = () => (typeof ALLSETS_PADROES_VERSAO !== "undefined" ? ALLSETS_PADROES_VERSAO : "2026-12-02");
+// Lista oficial da AllSets no cadastro. Peças: a lista oficial SUBSTITUI a anterior (nº, código, lados,
+// espessura); as peças digitadas à mão (sem nº na lista) continuam. Vidros e carros: só acrescenta.
 function mesclarPadroesAllsets(c) {
   if (typeof ALLSETS_PECAS === "undefined") return 0;
-  const tem = (list, nome, extra) => c[list].some((it) => norm(it.nome) === norm(nome) && (!extra || norm(it.fab) === norm(extra)));
+  const tem = (list, nome, k, v) => c[list].some((it) => norm(it.nome) === norm(nome) && (!k || norm(it[k]) === norm(v)));
   let n = 0;
-  for (const p of ALLSETS_PECAS) {
-    if (!tem("pecas", p.nome)) { c.pecas.push({ nome: p.nome, cod: p.cod, lados: p.lados, esp: p.esp, ordem: String(p.ordem) }); n++; }
-    else {
-      const it = c.pecas.find((x) => norm(x.nome) === norm(p.nome));
-      if (!it.lados) it.lados = p.lados;
-      if (!it.esp) it.esp = p.esp;
-      if (!it.ordem) it.ordem = String(p.ordem);
+  const oficiais = ALLSETS_PECAS.map((p) => ({ nome: p.nome, cod: p.cod, lados: p.lados, esp: p.esp, ordem: String(p.ordem), codU: p.codU || "" }));
+  const nomes = new Set(oficiais.map((p) => norm(p.nome)));
+  n += oficiais.filter((p) => !c.pecas.some((x) => norm(x.nome) === norm(p.nome))).length;
+  const extras = c.pecas.filter((x) => !String(x.ordem || "").trim() && !nomes.has(norm(x.nome)));
+  c.pecas = oficiais.concat(extras);
+  for (const f of ALLSETS_VIDRO_FAB) if (!tem("vidroFab", f)) { c.vidroFab.push({ nome: f, cod: autoCod(f) }); n++; }
+  for (const m of ALLSETS_VIDRO_MOD) if (!tem("vidroMod", m.nome, "fab", m.fab)) { c.vidroMod.push({ fab: m.fab, nome: m.nome, cod: autoCod(m.nome) }); n++; }
+  if (typeof ALLSETS_CARROS !== "undefined") {
+    for (const marca of Object.keys(ALLSETS_CARROS)) {
+      if (!tem("marcas", marca)) { c.marcas.push({ nome: marca, cod: autoCod(marca) }); n++; }
+      for (const mod of ALLSETS_CARROS[marca]) if (!tem("modelos", mod, "marca", marca)) { c.modelos.push({ marca, nome: mod, cod: autoCod(mod) }); n++; }
     }
   }
-  for (const f of ALLSETS_VIDRO_FAB) if (!tem("vidroFab", f)) { c.vidroFab.push({ nome: f, cod: autoCod(f) }); n++; }
-  for (const m of ALLSETS_VIDRO_MOD) if (!tem("vidroMod", m.nome, m.fab)) { c.vidroMod.push({ fab: m.fab, nome: m.nome, cod: autoCod(m.nome) }); n++; }
-  c.padroesAllsets = "2026-12-02";
+  c.padroesAllsets = padroesVersao();
   return n;
+}
+// como os códigos da peça aparecem na lista: "COAL / COAR", "PBSL / PBSR / PBSC", "a definir"
+function codigosDaPeca(it) {
+  if (!it) return "";
+  if (!it.cod && !it.codU) return "código a definir";
+  if (it.lados === "U") return it.codU || it.cod;
+  const v = it.lados === "LR" ? [it.cod + "L", it.cod + "R"] : [it.cod];
+  if (it.codU) v.push(it.codU);
+  return v.join(" / ");
+}
+// código da peça no código final: com lado único/central usa o código próprio (PBSC, SAIA, TAPT) se houver
+function codPeca(nome, lado) {
+  const it = findItem("pecas", nome);
+  if (!it) return codOf("pecas", nome);
+  if (normLado(lado) === "U" && it.codU) return it.codU;
+  return it.cod || "XXXX"; // código ainda a definir na lista oficial
 }
 function saveCad() {
   try { localStorage.setItem(CAD_KEY, JSON.stringify(cad)); } catch (e) { /* ok */ }
@@ -115,7 +135,7 @@ const CAD_TEXT = {
   marcas: { cols: ["nome", "cod"], help: "Marca ; CÓDIGO" },
   modelos: { cols: ["marca", "nome", "cod"], help: "Marca ; Modelo ; CÓDIGO" },
   versoes: { cols: ["nome", "cod"], help: "Versão ; CÓDIGO" },
-  pecas: { cols: ["nome", "cod", "lados", "esp", "ordem"], help: "Nome da peça ; CÓDIGO ; LR (par) ou U (única) ; espessura mm ; nº na lista" },
+  pecas: { cols: ["nome", "cod", "lados", "esp", "ordem", "codU"], help: "Nome da peça ; CÓDIGO ; LR (par) ou U (única) ; espessura mm ; nº na lista ; código quando é única/central" },
   vidroFab: { cols: ["nome", "cod"], help: "Fabricante do vidro ; CÓDIGO" },
   vidroMod: { cols: ["fab", "nome", "cod"], help: "Fabricante ; Modelo do vidro ; CÓDIGO" },
 };
@@ -168,7 +188,7 @@ function pieceCode(o, info, lado, qtd, seq) {
     PREFIXO: prefixoCarro(o),
     ESP10: espDez(info.esp),
     NN: seq != null ? String(seq).padStart(2, "0") : "NN",
-    PECA: codOf("pecas", info.peca),
+    PECA: codPeca(info.peca, L),
     LR: ladoCod(L),
     CLIENTE: codOf("clientes", o.cliente),
     MARCA: codOf("marcas", o.marca),
@@ -354,6 +374,101 @@ function refreshDatalists() {
   fillDatalist("dl_vmed", ["15", "16", "20", "21", "22"]);
 }
 
+/* ---- campo com lista: toca e abre a lista; digitando, filtra (sem acento, qualquer palavra ou código) ---- */
+// getOpts() -> [{ value, label?, sub?, keys? }]. Dá para digitar um valor que não está na lista.
+function attachCombo(input, getOpts) {
+  input.removeAttribute("list");
+  input.autocomplete = "off";
+  const box = document.createElement("div");
+  box.className = "combo-list hidden";
+  box.setAttribute("role", "listbox");
+  const anchor = input.parentElement && input.parentElement.tagName === "LABEL" ? input.parentElement : input;
+  anchor.insertAdjacentElement("afterend", box);
+  let digitou = false;
+  const close = () => box.classList.add("hidden");
+  const pick = (o) => {
+    input.value = o.value;
+    digitou = false;
+    close();
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  const render = () => {
+    const opts = getOpts();
+    const q = norm(input.value);
+    // campo já preenchido com um item da lista e a pessoa só tocou: mostra a lista inteira
+    const palavras = digitou || !opts.some((o) => norm(o.value) === q) ? q.split(" ").filter(Boolean) : [];
+    // cada palavra digitada tem que ser o COMEÇO de alguma palavra do item ("col" -> Coluna A, Coluna B...)
+    const hit = opts.filter((o) => {
+      const ws = norm([o.value, o.label, o.sub, o.keys].filter(Boolean).join(" ")).split(/[^A-Z0-9]+/).filter(Boolean);
+      return palavras.every((w) => ws.some((x) => x.startsWith(w.replace(/[^A-Z0-9]+/g, ""))));
+    });
+    // quem começa com o que foi digitado vem primeiro
+    if (palavras.length) {
+      const ini = (o) => (norm(o.value).startsWith(q) ? 0 : 1);
+      hit.sort((a, b) => ini(a) - ini(b));
+    }
+    box.innerHTML = "";
+    if (!hit.length) {
+      if (opts.length && palavras.length) {
+        const p = document.createElement("div");
+        p.className = "combo-empty";
+        p.textContent = "Nada na lista com \"" + input.value.trim() + "\" — o que você digitar entra como novo.";
+        box.appendChild(p);
+        box.classList.remove("hidden");
+      } else close();
+      return;
+    }
+    for (const o of hit.slice(0, 100)) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "combo-opt" + (norm(o.value) === q ? " sel" : "");
+      const t = document.createElement("span");
+      t.textContent = o.label || o.value;
+      b.appendChild(t);
+      if (o.sub) { const s = document.createElement("small"); s.textContent = o.sub; b.appendChild(s); }
+      b.addEventListener("pointerdown", (e) => e.preventDefault()); // não tira o foco do campo antes do clique
+      b.addEventListener("click", (e) => { e.preventDefault(); pick(o); });
+      box.appendChild(b);
+    }
+    box.classList.remove("hidden");
+  };
+  input.addEventListener("focus", () => { digitou = false; render(); });
+  input.addEventListener("click", () => { if (box.classList.contains("hidden")) render(); });
+  input.addEventListener("input", (e) => { if (e.isTrusted) { digitou = true; render(); } });
+  input.addEventListener("blur", () => setTimeout(close, 150));
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") close();
+    if (e.key === "Enter" && !box.classList.contains("hidden")) {
+      const first = box.querySelector(".combo-opt");
+      if (first) { e.preventDefault(); first.click(); }
+    }
+  });
+  return { refresh: () => { if (!box.classList.contains("hidden")) render(); } };
+}
+const sortNome = (a, b) => String(a.value).localeCompare(String(b.value), "pt-BR");
+const optsPecas = () => cad.pecas.slice()
+  .sort((a, b) => (parseInt(a.ordem, 10) || 999) - (parseInt(b.ordem, 10) || 999) || a.nome.localeCompare(b.nome, "pt-BR"))
+  .map((p) => ({
+    value: p.nome,
+    label: (p.ordem ? String(p.ordem).padStart(2, "0") + " · " : "") + p.nome,
+    sub: [codigosDaPeca(p), p.esp ? espStr(p.esp).replace(".", ",") + " mm" : ""].filter(Boolean).join(" · "),
+    keys: [p.cod, p.codU].filter(Boolean).join(" "),
+  }));
+const optsMarcas = () => cad.marcas.map((m) => ({ value: m.nome })).sort(sortNome);
+function optsModelos() {
+  const m = norm(ordem.marca);
+  const lista = cad.modelos.filter((c) => !m || !c.marca || norm(c.marca) === m);
+  return [...new Map(lista.map((c) => [norm(c.nome) + "|" + (m ? "" : norm(c.marca)), { value: c.nome, sub: m ? "" : c.marca }])).values()].sort(sortNome);
+}
+const optsClientes = () => cad.clientes.map((c) => ({ value: c.nome, sub: c.email || "" })).sort(sortNome);
+const optsVersoes = () => cad.versoes.map((c) => ({ value: c.nome })).sort(sortNome);
+const optsVidroFab = () => cad.vidroFab.map((c) => ({ value: c.nome })).sort(sortNome);
+const optsVidroMod = (fab) => () => {
+  const f = norm(fab());
+  return cad.vidroMod.filter((c) => !f || !c.fab || norm(c.fab) === f).map((c) => ({ value: c.nome, sub: f ? "" : c.fab })).sort(sortNome);
+};
+
 function clienteEmail() {
   const c = findItem("clientes", ordem.cliente);
   return c && c.email ? c.email : "";
@@ -373,6 +488,7 @@ function renderOrdemResumo() {
     (clienteEmail() ? "\nE-mail do cliente: " + clienteEmail() : "") +
     (falta.length ? "\nFalta preencher: " + falta.join(", ") + "." : "");
   ordemResumo.classList.toggle("ordem-falta", falta.length > 0);
+  renderBatchCarro();
 }
 
 ORDEM_CAMPOS.forEach((k) => {
@@ -393,8 +509,18 @@ ORDEM_CAMPOS.forEach((k) => {
       const mm = cad.modelos.filter((c) => norm(c.nome) === norm(ordem.modelo) && c.marca);
       if (mm.length === 1) { ordem.marca = ordemEls.marca.value = mm[0].marca; saveOrdem(); renderOrdemResumo(); refreshCodePreviews(); }
     }
+    // trocou a marca e o modelo digitado não é dela: limpa o modelo (a lista de modelos muda)
+    if (k === "marca" && ordem.marca && ordem.modelo) {
+      const daMarca = cad.modelos.some((c) => norm(c.nome) === norm(ordem.modelo) && norm(c.marca) === norm(ordem.marca));
+      const deOutra = cad.modelos.some((c) => norm(c.nome) === norm(ordem.modelo) && c.marca && norm(c.marca) !== norm(ordem.marca));
+      if (!daMarca && deOutra) { ordem.modelo = ordemEls.modelo.value = ""; saveOrdem(); renderOrdemResumo(); refreshCodePreviews(); }
+    }
   });
 });
+if (ordemEls.cliente) attachCombo(ordemEls.cliente, optsClientes);
+if (ordemEls.marca) attachCombo(ordemEls.marca, optsMarcas);
+if (ordemEls.modelo) attachCombo(ordemEls.modelo, optsModelos);
+if (ordemEls.versao) attachCombo(ordemEls.versao, optsVersoes);
 
 el("btnNovaOrdem").addEventListener("click", async () => {
   const temLote = typeof batch !== "undefined" && batch.length;
@@ -656,7 +782,7 @@ function buildPieceForm(holder, i, pc, info) {
   card._info = info;
 
   const nome = document.createElement("input");
-  nome.className = "email-input"; nome.setAttribute("list", "dl_pecas"); nome.placeholder = "ex.: Porta dianteira"; nome.value = info.peca; nome.autocomplete = "off";
+  nome.className = "email-input"; nome.placeholder = "toque para ver a lista ou digite (ex.: coluna)"; nome.value = info.peca; nome.autocomplete = "off";
   const esp = document.createElement("input");
   esp.className = "email-input"; esp.setAttribute("list", "dl_esp"); esp.inputMode = "decimal"; esp.placeholder = "mm"; esp.value = info.esp; esp.autocomplete = "off";
   const lado = document.createElement("select");
@@ -675,9 +801,9 @@ function buildPieceForm(holder, i, pc, info) {
   const ignL = document.createElement("label"); ignL.className = "vector-toggle"; ignL.append(ign, document.createTextNode(" Ignorar (não é peça)"));
 
   const vfab = document.createElement("input");
-  vfab.className = "email-input"; vfab.setAttribute("list", "dl_vfab"); vfab.placeholder = "fabricante do vidro"; vfab.value = info.vfab;
+  vfab.className = "email-input"; vfab.placeholder = "fabricante do vidro"; vfab.value = info.vfab;
   const vmod = document.createElement("input");
-  vmod.className = "email-input"; vmod.setAttribute("list", "dl_vmod"); vmod.placeholder = "modelo do vidro"; vmod.value = info.vmod;
+  vmod.className = "email-input"; vmod.placeholder = "modelo do vidro"; vmod.value = info.vmod;
   const vidBox = document.createElement("div");
   vidBox.className = "peca-grid";
   const vmed = document.createElement("input");
@@ -709,7 +835,9 @@ function buildPieceForm(holder, i, pc, info) {
   const daLista = () => {
     const it = findItem("pecas", nome.value);
     if (!it) return;
-    if (!lado.value) lado.value = it.lados === "U" ? "U" : it.lados === "LR" ? "L" : "";
+    // lado vazio ou que não serve para esta peça (peça única com L/R; peça par sem código de central com U)
+    const naoServe = (it.lados === "U" && /^[LR]$/.test(lado.value)) || (it.lados === "LR" && lado.value === "U" && !it.codU);
+    if (!lado.value || naoServe) lado.value = it.lados === "U" ? "U" : it.lados === "LR" ? "L" : "";
     if (!String(esp.value).trim() && it.esp) esp.value = it.esp;
   };
   nome.addEventListener("input", () => { daLista(); changed(); });
@@ -718,6 +846,10 @@ function buildPieceForm(holder, i, pc, info) {
   espel.addEventListener("change", () => { info.espelharAuto = false; info.espelhar = espel.checked; changed(); });
 
   card.append(grid, espelL, vidL, vidBox, ignL, code);
+  // listas com filtro (depois de montar o cartão: a lista aparece logo abaixo do campo)
+  attachCombo(nome, optsPecas);
+  attachCombo(vfab, optsVidroFab);
+  attachCombo(vmod, optsVidroMod(() => vfab.value));
   sync();
   return card;
 }
@@ -879,50 +1011,94 @@ async function fotoJpeg(blob) {
   }
 }
 
+/* ---- pasta do carro: todas as fotos guardadas são do carro da ordem atual ---- */
+const carroTexto = (o) => [o.marca, o.modelo, o.versao, o.ano].filter((s) => String(s || "").trim()).join(" ");
+// nome da pasta (e do .zip): MARCA_MODELO_VERSAO_ANO_PREFIXO, sem acento nem caractere proibido
+function pastaCarro(o) {
+  const base = sanitizeCode([carroTexto(o) || "CARRO SEM NOME", prefixoCarro(o)].join(" ")).replace(/[^A-Z0-9.]+/g, "_").replace(/^_+|_+$/g, "");
+  return base || "CARRO";
+}
+function renderBatchCarro() {
+  const p = el("batchCarro");
+  if (!p || typeof batch === "undefined") return;
+  const n = batch.length;
+  const pecas = batch.reduce((a, b) => a + (b.pieces ? b.pieces.filter((x) => !x.info.ignorar).length : 0), 0);
+  p.textContent = "Pasta do carro: " + (carroTexto(ordem) || "(carro ainda não preenchido na etapa 0)") + (ordem.cliente ? " · cliente " + ordem.cliente : "") +
+    "\n" + n + " foto(s)" + (pecas ? " · " + pecas + " peça(s) vetorizada(s)" : "") + " — vão juntas, numa pasta só: " + pastaCarro(ordem);
+  p.classList.toggle("ordem-falta", !carroTexto(ordem));
+}
+
 // items: [{ name, blob, dxf, svg, errPct, pieces }]
-async function ordemPackage(items) {
+// modo "tudo" = fotos + arquivos de corte (DXF por peça) + resumo; modo "fotos" = só as fotos do carro
+async function ordemPackage(items, modo) {
   learnOrdem();
+  const so = modo === "fotos";
   const o = ordem;
+  const pasta = pastaCarro(o);
+  const pref = prefixoCarro(o);
+  const carro = carroTexto(o);
   const files = [];
   const rows = [["codigo", "cliente", "marca", "modelo", "versao", "ano", "peca", "lado", "espessura_mm", "quantidade", "vidro_fabricante", "vidro_modelo", "vidro_medida_mm", "espelho_de", "foto", "peca_na_foto", "largura_mm", "altura_mm"]];
   const fotoNomes = [];
   const all = [];
-  for (let fi = 0; fi < items.length; fi++) {
+  const nF = items.length;
+  for (let fi = 0; fi < nF; fi++) {
     const it = items[fi];
     const foto = await fotoJpeg(it.blob);
-    const fotoNome = "foto_" + String(fi + 1).padStart(2, "0") + "." + foto.ext;
+    // o nome da foto já diz de que carro é e qual é (1 de 3, 2 de 3...)
+    const fotoNome = pref + "_foto_" + (fi + 1) + "de" + nF + "." + foto.ext;
     fotoNomes.push(fotoNome);
-    files.push({ name: "fotos/" + fotoNome, blob: foto.blob });
+    files.push({ name: pasta + "/fotos/" + fotoNome, blob: foto.blob });
+    if (so) continue;
     if (it.pieces && it.pieces.length) it.pieces.forEach((p, i) => all.push({ fi, i, p }));
     else if (it.dxf) {
       // foto sem divisão por peça (vetorização antiga): manda o desenho inteiro
-      files.push({ name: "corte_dxf/" + fotoNome.replace(/\.(png|jpg)$/, "_completo.dxf"), blob: new Blob([it.dxf]) });
+      files.push({ name: pasta + "/corte_dxf/" + fotoNome.replace(/\.(png|jpg)$/, "_completo.dxf"), blob: new Blob([it.dxf]) });
     }
+  }
+  const dateStr = new Date().toLocaleDateString("pt-BR");
+  const stamp = fileStamp(new Date());
+  if (so) {
+    const leia = "MoldeFlat - fotos dos moldes\r\n\r\nCliente: " + (o.cliente || "-") + "\r\nVeículo: " + (carro || "-") + "\r\nPrefixo do código: " + pref +
+      (o.obs ? "\r\nObs.: " + o.obs : "") + "\r\n\r\n" + nF + " foto(s) do MESMO carro (já corrigidas: sem perspectiva, em escala real):\r\n" +
+      fotoNomes.map((f) => "  - " + f).join("\r\n") + "\r\n\r\nGerado em " + dateStr + ".\r\n";
+    files.push({ name: pasta + "/LEIA-ME.txt", blob: new Blob([leia], { type: "text/plain" }) });
+    const avisos = [];
+    const falta = ["cliente", "marca", "modelo", "ano"].filter((k) => !String(o[k] || "").trim());
+    if (falta.length) avisos.push("Ordem sem " + falta.join(", ") + ".");
+    return {
+      files, avisos, cortes: [],
+      zipName: pasta + "_fotos_" + stamp + ".zip",
+      subject: "Fotos dos moldes - " + (o.cliente ? o.cliente + " - " : "") + (carro || "veículo não informado") + " - " + nF + " foto(s) - " + dateStr,
+      body: "Cliente: " + (o.cliente || "-") + "\nVeículo: " + (carro || "-") + "\nPrefixo do código: " + pref + (o.obs ? "\nObs.: " + o.obs : "") +
+        "\n\n" + nF + " foto(s) do mesmo carro, na pasta " + pasta + "/fotos:\n" + fotoNomes.map((f) => "- " + f).join("\n") +
+        "\n\nFotos já corrigidas (sem perspectiva, em escala real).\n\nGerado pelo MoldeFlat em " + dateStr + ".",
+    };
   }
   const cortes = exportarTodas(all, o);
   let semDados = 0;
   for (const f of cortes) {
-    files.push({ name: "corte_dxf/" + f.code + ".dxf", blob: new Blob([f.dxf]) });
+    files.push({ name: pasta + "/corte_dxf/" + f.code + ".dxf", blob: new Blob([f.dxf]) });
     if (!f.info.peca || !f.info.esp || !normLado(f.info.lado)) semDados++;
     rows.push([f.code, o.cliente, o.marca, o.modelo, o.versao, o.ano, f.info.peca, f.lado, espStr(f.info.esp), f.qtd,
       f.info.vidro ? f.info.vfab : "", f.info.vidro ? f.info.vmod : "", f.info.vidro ? espStr(f.info.vmed) : "", f.espelhoDe, fotoNomes[f.fi], f.num, f.w.toFixed(1), f.h.toFixed(1)]);
   }
   const csv = "﻿" + rows.map((r) => r.map(csvCell).join(";")).join("\r\n") + "\r\n";
-  files.push({ name: "resumo.csv", blob: new Blob([csv], { type: "text/csv" }) });
+  files.push({ name: pasta + "/resumo.csv", blob: new Blob([csv], { type: "text/csv" }) });
 
-  const carro = [o.marca, o.modelo, o.versao, o.ano].filter(Boolean).join(" ");
-  const dateStr = new Date().toLocaleDateString("pt-BR");
   const totalPecas = cortes.reduce((a, c) => a + c.qtd, 0);
-  const subject = "Moldes " + (o.cliente ? o.cliente + " - " : "") + (carro || "veículo não informado") + " - " + cortes.length + " arquivo(s) de corte - " + dateStr;
+  const subject = "Moldes " + (o.cliente ? o.cliente + " - " : "") + (carro || "veículo não informado") + " - " + nF + " foto(s), " + cortes.length + " arquivo(s) de corte - " + dateStr;
   const lines = cortes.map((c) => "- " + c.code + "  (" + [c.info.peca || "peça sem nome", c.lado === "U" ? "" : c.lado, c.info.esp ? espStr(c.info.esp) + " mm" : "", c.qtd > 1 ? "qtd " + c.qtd : "",
     c.info.vidro ? "vidro " + [c.info.vfab, c.info.vmod, c.info.vmed ? c.info.vmed + " mm" : ""].filter(Boolean).join(" ") : "", c.espelhoDe ? "espelho de " + c.espelhoDe : ""].filter(Boolean).join(", ") + ")");
   const body = "Cliente: " + (o.cliente || "-") + "\nVeículo: " + (carro || "-") + "\nPrefixo do código: " + prefixoCarro(o) + (o.obs ? "\nObs.: " + o.obs : "") +
     "\n\nArquivos de corte (" + cortes.length + " DXF, " + totalPecas + " peça(s) no total):\n" + (lines.join("\n") || "(nenhuma peça identificada)") +
-    "\n\nNo anexo: pasta corte_dxf (um DXF por peça, em mm reais, contorno na camada CONTORNO" +
-    (cad.textoNoDxf !== false ? ", código gravado dentro de cada peça na camada GRAVACAO" : "") + "), fotos corrigidas e resumo.csv." +
+    "\n\nNo anexo, pasta " + pasta + ": corte_dxf (um DXF por peça, em mm reais, contorno na camada CONTORNO" +
+    (cad.textoNoDxf !== false ? ", código gravado dentro de cada peça na camada GRAVACAO" : "") + "), fotos (" + nF + " foto(s) do mesmo carro) e resumo.csv." +
     "\n\nGerado pelo MoldeFlat em " + dateStr + ".";
-  const zipName = sanitizeCode(["moldes", prefixoCarro(o), codOf("clientes", o.cliente)].filter(Boolean).join("_")).replace(/[ -]+/g, "_") + "_" + fileStamp(new Date()) + ".zip";
+  const zipName = pasta + "_completo_" + stamp + ".zip";
   const avisos = [];
+  const aDefinir = [...new Set(cortes.filter((c) => /XXXX/.test(c.code)).map((c) => c.info.peca))];
+  if (aDefinir.length) avisos.push("Peça(s) com código ainda a definir na lista (sai XXXX no código): " + aDefinir.join(", ") + ".");
   const falta = ["cliente", "marca", "modelo", "ano"].filter((k) => !String(o[k] || "").trim());
   if (falta.length) avisos.push("Ordem sem " + falta.join(", ") + ".");
   if (semDados) avisos.push(semDados + " arquivo(s) de corte sem nome da peça, espessura ou lado.");
