@@ -312,12 +312,33 @@ function ordemNaLista(nome) {
   const n = it ? parseInt(it.ordem, 10) : NaN;
   return isFinite(n) ? n : 999;
 }
+const ordenaPecas = (a, b) => ordemNaLista((a.p.info || {}).peca) - ordemNaLista((b.p.info || {}).peca) || a.fi - b.fi || a.i - b.i;
+const seqInicial = (o) => { const s = parseInt(o.nInicial, 10); return isFinite(s) && s >= 1 ? s : 1; };
+// Número (NN) que cada peça da foto atual vai receber, igual ao do envio: fotos já guardadas do carro + a atual.
+// Devolve { "i|L": 1, "i|R": 2, ... } (i = peça na foto atual)
+function numeracaoAtual(holder) {
+  const all = [];
+  const b = typeof batch !== "undefined" && Array.isArray(batch) ? batch : [];
+  b.forEach((it, fi) => (it.pieces || []).forEach((p, i) => all.push({ fi, i, p })));
+  piecesFromHolder(holder).forEach(({ info }, i) => all.push({ fi: b.length, i, p: { info }, atual: true }));
+  const itens = all.filter((x) => !(x.p.info || {}).ignorar);
+  itens.sort(ordenaPecas);
+  let seq = seqInicial(ordem);
+  const map = {};
+  for (const x of itens) {
+    const info = x.p.info || {};
+    const lado = normLado(info.lado) || "U";
+    const lados = info.espelhar && LADO_OPOSTO[lado] ? [lado, LADO_OPOSTO[lado]].sort((a, c) => (a === "L" ? 0 : 1) - (c === "L" ? 0 : 1)) : [lado];
+    for (const l of lados) { if (x.atual) map[x.i + "|" + l] = seq; seq++; }
+  }
+  return map;
+}
+
 // all: [{ fi (foto), i (peça na foto), p: { info, geo, geoMirror } }]
 function exportarTodas(all, o) {
   const itens = all.filter((x) => !(x.p.info || {}).ignorar).map((x, k) => Object.assign({ k }, x));
-  itens.sort((a, b) => ordemNaLista(a.p.info.peca) - ordemNaLista(b.p.info.peca) || a.fi - b.fi || a.i - b.i);
-  let seq = parseInt(o.nInicial, 10);
-  if (!isFinite(seq) || seq < 1) seq = 1;
+  itens.sort(ordenaPecas);
+  let seq = seqInicial(o);
   const out = [];
   for (const x of itens) {
     const info = x.p.info || {};
@@ -642,8 +663,12 @@ function infoPreview(info, o) {
   const lado = normLado(info.lado) || "U";
   const espelha = info.espelhar && LADO_OPOSTO[lado];
   const qA = espelha ? Math.ceil(qtd / 2) : qtd;
-  let t = pieceCode(o, info, lado, qA);
-  if (espelha) t += "\n+ espelhada: " + pieceCode(o, info, LADO_OPOSTO[lado], Math.max(1, qtd - qA));
+  // número real da peça (o mesmo que vai no envio), se a peça é da foto atual
+  let nums = {}, i = -1;
+  const h = typeof currentResult !== "undefined" ? currentResult : null;
+  if (h && h.pieceInfo) { i = h.pieceInfo.indexOf(info); if (i >= 0) { try { nums = numeracaoAtual(h); } catch (e) { nums = {}; } } }
+  let t = pieceCode(o, info, lado, qA, nums[i + "|" + lado]);
+  if (espelha) t += "\n+ espelhada: " + pieceCode(o, info, LADO_OPOSTO[lado], Math.max(1, qtd - qA), nums[i + "|" + LADO_OPOSTO[lado]]);
   return t;
 }
 
@@ -673,13 +698,14 @@ function badgeOf(holder, i, pc) {
 function gravacaoFotoStrokes(holder) {
   const out = [];
   if (cad.textoNoDxf === false || typeof Gravacao === "undefined") return out;
+  const nums = numeracaoAtual(holder);
   piecesFromHolder(holder).forEach(({ pc, info }, i) => {
-    if (info.ignorar) return;
+    if (info.ignorar || !String(info.peca || "").trim()) return; // peça sem nome ainda: sem código
     const geo = geoCached(holder, i, pc);
     const qtd = Math.max(1, parseInt(info.qtd, 10) || 1);
     const lado = normLado(info.lado) || "U";
     const qA = info.espelhar && LADO_OPOSTO[lado] ? Math.ceil(qtd / 2) : qtd;
-    const g = gravacaoDe(geo, pieceCode(ordem, info, lado, qA));
+    const g = gravacaoDe(geo, pieceCode(ordem, info, lado, qA, nums[i + "|" + lado]));
     if (!g) return;
     for (const st of g.strokes) out.push(st.map((p) => ({ x: pc.box.x0 + p.x, y: pc.box.y0 + geo.h - p.y })));
   });
