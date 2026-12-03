@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>MoldeFlat</title>
-<link rel="stylesheet" href="style.css?v=2026-12-03.2" />
+<link rel="stylesheet" href="style.css?v=2026-12-03.3" />
 
 <!-- PWA: instalar na tela inicial -->
 <link rel="manifest" href="manifest.json" />
@@ -91,7 +91,7 @@
       <label class="peca-field"><span>Modelos de vidro (Fabricante ; Modelo ; CÓDIGO)</span><textarea id="cad_vidroMod" class="cad-text" rows="3"></textarea></label>
       <label class="peca-field"><span>Formato do código (aço)</span><input id="cad_template" class="email-input" autocomplete="off" /></label>
       <label class="peca-field"><span>Formato do código (suporte de vidro)</span><input id="cad_templateVidro" class="email-input" autocomplete="off" /></label>
-      <p class="hint">Campos: {PREFIXO} {ESP10} {NN} {PECA} {LR} {CLIENTE} {MARCA} {MODELO} {VERSAO} {ANO} {LADO} {ESP} {QTD} {VFAB} {VMOD} {VMED} {DATA}. O padrão da AllSets é <b>PREFIXO ESP×10 NN+PEÇA+L/R 00</b>, ex.: ATTOA826 25 01COAL 00. Com hífen dentro da chave, ex. {-VERSAO}, o hífen só aparece quando o campo tem valor.</p>
+      <p class="hint">Campos: {PREFIXO} {ESP10} {NN} {PECA} {LR} {CLIENTE} {MARCA} {MODELO} {VERSAO} {ANO} {LADO} {ESP} {QTD} {VFAB} {VMOD} {VMED} {DATA}. O padrão da AllSets é <b>VEÍCULO(3 letras)+ANO ESP×10 NN+PEÇA REVISÃO</b>, ex.: SON25 25 01COAL 00 (Song Plus 2025, aço 2,50 mm, peça 01, Coluna A esquerda, revisão 00). Com hífen dentro da chave, ex. {-VERSAO}, o hífen só aparece quando o campo tem valor.</p>
       <label class="vector-toggle"><input type="checkbox" id="cad_texto" /> Gravar o código dentro de cada peça (camada GRAVACAO, tamanho e posição automáticos)</label>
       <div class="result-actions">
         <button id="btnCadSalvar" class="btn btn-primary btn-sm" type="button">Salvar cadastros</button>
@@ -289,20 +289,20 @@
 
 <footer class="footer">
   <p>100% local no navegador — nenhuma foto é enviada a servidor algum. Ordem e cadastros ficam salvos neste aparelho.</p>
-  <p>versão 2026-12-03.2</p>
+  <p>versão 2026-12-03.3</p>
 </footer>
 
 </div>
 
-<script src="lib/cv.js?v=2026-12-03.2"></script>
-<script src="lib/aruco.js?v=2026-12-03.2"></script>
-<script src="lib/ribbon.js?v=2026-12-03.2"></script>
-<script src="regularizar.js?v=2026-12-03.2"></script>
-<script src="app.js?v=2026-12-03.2"></script>
-<script src="gravacao.js?v=2026-12-03.2"></script>
-<script src="allsets-padroes.js?v=2026-12-03.2"></script>
-<script src="ordem.js?v=2026-12-03.2"></script>
-<script src="firebase-config.js?v=2026-12-03.2"></script>
-<script src="auth.js?v=2026-12-03.2"></script>
+<script src="lib/cv.js?v=2026-12-03.3"></script>
+<script src="lib/aruco.js?v=2026-12-03.3"></script>
+<script src="lib/ribbon.js?v=2026-12-03.3"></script>
+<script src="regularizar.js?v=2026-12-03.3"></script>
+<script src="app.js?v=2026-12-03.3"></script>
+<script src="gravacao.js?v=2026-12-03.3"></script>
+<script src="allsets-padroes.js?v=2026-12-03.3"></script>
+<script src="ordem.js?v=2026-12-03.3"></script>
+<script src="firebase-config.js?v=2026-12-03.3"></script>
+<script src="auth.js?v=2026-12-03.3"></script>
 </body>
 </html>

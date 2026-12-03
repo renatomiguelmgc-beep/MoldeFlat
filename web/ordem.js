@@ -16,7 +16,7 @@ const CAD_KEY = "moldeflat_cadastros_v1";
 const ORDEM_KEY = "moldeflat_ordem_v1";
 
 // Formato do código (padrão AllSets, do ALLCAD):  <PREFIXO> <ESP×10> <NN><PEÇA><L|R> 00
-//   ex.: ATTOA826 25 01COAL 00   (NN segue a ordem da lista de peças; L/R só quando a peça é par)
+//   ex.: SON25 25 01COAL 00  (3 letras do veículo + ano, aço ×10, NN + código da lista, revisão)   (NN segue a ordem da lista de peças; L/R só quando a peça é par)
 // Campos: {PREFIXO} {ESP10} {NN} {PECA} {LR} {CLIENTE} {MARCA} {MODELO} {VERSAO} {ANO} {LADO} {ESP} {QTD}
 // {VFAB} {VMOD} {VMED} {SEQ} {DATA}. Com hífen dentro da chave ({-VERSAO}) o hífen só entra se houver valor.
 const CODE_TEMPLATE_DEFAULT = "{PREFIXO} {ESP10} {NN}{PECA}{LR} 00";
@@ -172,15 +172,17 @@ function espDez(v) {
   const n = parseFloat(String(v || "").replace(",", "."));
   return isFinite(n) && n > 0 ? String(Math.round(n * 10)) : "";
 }
-// prefixo do carro: o digitado, ou (código do modelo + 2 últimos dígitos do ano), ou CARRO26 sem carro
+// prefixo do carro: o digitado, ou (3 letras do veículo + 2 últimos dígitos do ano de lançamento), ou CAR26 sem carro
+// ex.: Song Plus 2025 -> SON25 · Onix 2020 -> ONI20. Se o modelo tiver código de 3 letras no cadastro, usa ele.
 function prefixoCarro(o) {
   const dig = String(o.prefixo || "").trim();
   if (dig) return sanitizeCode(dig).replace(/ /g, "");
   const ano = String(o.ano || "").match(/(\d{4})/);
   const yy = ano ? ano[1].slice(2) : "26";
   const mod = String(o.modelo || "").trim();
-  if (!mod) return "CARRO" + yy;
-  return (codOf("modelos", mod, o.marca ? { marca: o.marca } : null) || codOf("modelos", mod) || autoCod(mod)) + yy;
+  if (!mod) return "CAR" + yy;
+  const cod = (codOf("modelos", mod, o.marca ? { marca: o.marca } : null) || codOf("modelos", mod) || autoCod(mod)).replace(/[^A-Z0-9]/g, "");
+  return (cod.length >= 3 ? cod.slice(0, 3) : cod.padEnd(3, "X")) + yy;
 }
 function pieceCode(o, info, lado, qtd, seq) {
   const L = normLado(lado);
