@@ -20,7 +20,7 @@
  * Configuração / estado
  * ------------------------------------------------------------------ */
 
-const APP_VERSION = "2026-12-03.4";
+const APP_VERSION = "2026-12-03.5";
 const DETECT_MAX_SIDE = 1400;   // 1a tentativa de detecção (rápida); se faltar marcador, tenta resoluções maiores
 const OUTPUT_TARGET_LONG = 2400; // lado maior da imagem retificada final (qualidade x tamanho de arquivo)
 const LEGEND_HEIGHT_MM = 25;     // faixa extra no rodapé da imagem final para a régua de escala
@@ -2178,11 +2178,42 @@ function extractInkLines(data, w, h, pxPerMm, I) {
     const L = lenOf(ln.pts);
     const chord = Math.hypot(ln.pts[0].x - ln.pts[ln.pts.length - 1].x, ln.pts[0].y - ln.pts[ln.pts.length - 1].y) || 1e-9;
     ln.lengthMm = L; ln.tort = L / chord; ln.vertPer10 = (ln.pts.length / L) * 10;
-    if (L >= minLenMm && ln.tort <= 1.45 && ln.vertPer10 <= 3) out.push(ln);
+    if (L >= minLenMm && ln.tort <= 1.45 && ln.vertPer10 <= 3) out.push(...inkRetas(ln));
     else rejected.push({ x: Math.round(ln.pts[0].x), y: Math.round(ln.pts[0].y), len: Math.round(L), tort: +ln.tort.toFixed(2), v10: +ln.vertPer10.toFixed(1) });
   }
   out.rejected = rejected;
   return out;
+}
+
+// Linha de caneta = marcação de DOBRA: sai sempre RETA. O traço à mão é aproximado pela reta que melhor
+// passa por ele (mínimos quadrados); se o traço faz uma quina (ex.: L), vira um trecho reto para cada lado.
+function inkRetas(ln) {
+  const pts = ln.pts;
+  const brk = dpSimplify(pts, 4); // quinas de verdade (desvio > 4 mm); tremido da mão some
+  const idx = brk.map((b) => pts.indexOf(b));
+  const out = [];
+  for (let k = 1; k < idx.length; k++) {
+    const raw = pts.slice(Math.max(0, idx[k - 1]), idx[k] + 1);
+    if (raw.length < 2) continue;
+    // reamostra a cada 1 mm: cada trecho do traço pesa pelo comprimento, não pelo nº de vértices
+    const seg = [raw[0]];
+    for (let j = 1; j < raw.length; j++) {
+      const a = raw[j - 1], b = raw[j], d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.round(d));
+      for (let s = 1; s <= n; s++) seg.push({ x: a.x + ((b.x - a.x) * s) / n, y: a.y + ((b.y - a.y) * s) / n });
+    }
+    let mx = 0, my = 0;
+    for (const p of seg) { mx += p.x; my += p.y; }
+    mx /= seg.length; my /= seg.length;
+    let sxx = 0, syy = 0, sxy = 0;
+    for (const p of seg) { const dx = p.x - mx, dy = p.y - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; }
+    const th = 0.5 * Math.atan2(2 * sxy, sxx - syy); // direção principal
+    const ux = Math.cos(th), uy = Math.sin(th);
+    let t0 = Infinity, t1 = -Infinity;
+    for (const p of seg) { const t = (p.x - mx) * ux + (p.y - my) * uy; if (t < t0) t0 = t; if (t > t1) t1 = t; }
+    if (t1 - t0 < 15) continue; // pedacinho da quina
+    out.push({ pts: [{ x: mx + ux * t0, y: my + uy * t0 }, { x: mx + ux * t1, y: my + uy * t1 }], lengthMm: t1 - t0, tort: 1, vertPer10: 0 });
+  }
+  return out.length ? out : [ln];
 }
 
 // DXF (R12, ASCII, polylines fechadas em mm, Y pra cima). Contorno externo na camada
