@@ -38,6 +38,14 @@
   const RIBBON_WINDOW_BITS = 8; // janela de unicidade pra localização confiante
 
   function buildRibbonCells(profile, sequenceBits) {
+    // tapete com escala de impressão medida (print_scale): a fita foi impressa esticada junto com o resto.
+    // Monta as células no tamanho do ARQUIVO (perfil nominal) e estica igual à impressão.
+    if (profile.nominal && profile.print_scale) {
+      const sx = profile.print_scale.x || 1, sy = profile.print_scale.y || 1;
+      return buildRibbonCells(profile.nominal, sequenceBits).map((c) => ({
+        ...c, x: c.x * sx, y: c.y * sy, w: c.w * sx, h: c.h * sy, cx: c.cx * sx, cy: c.cy * sy,
+      }));
+    }
     const { width_mm: W, height_mm: H } = profile;
     const inset = RIBBON_INSET_MM, half = RIBBON_BAND_WIDTH_MM / 2;
     const cellLen = RIBBON_CELL_LEN_MM, cornerGap = RIBBON_CORNER_GAP_MM;

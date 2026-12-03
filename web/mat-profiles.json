@@ -35,7 +35,15 @@
           "y_mm": 1400
         }
       ],
+      "print_scale": { "x": 1, "y": 1.0028 },
       "print_scale_historico": [
+        {
+          "data": "2026-12-03",
+          "x": 1,
+          "y": 1.0028,
+          "medido_trena_mm": { "horizontal_bordas_externas": 920, "vertical_bordas_externas": 1424, "diagonal_cantos_externos": 1696 },
+          "observacao": "quadro novo 98 x 148 conferido pelo usuário: horizontal exata, vertical 4 mm maior (1424/1420); a diagonal confirma (raiz(920²+1424²) = 1695,3). Esquadro OK, só esticado na vertical."
+        },
         {
           "data": "2026-11-03",
           "x": 0.966,

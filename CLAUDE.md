@@ -89,5 +89,5 @@ Ordem dos scripts no `index.html` importa: `lib/cv.js`, `lib/aruco.js`, `lib/rib
 - Confirmar raio nominal do "raio mais aberto"; medir o tapete 90x120 impresso e calibrar `print_scale`; validar com peça física real (≤ 1 mm) e a simetria com peças reais.
 - Possíveis melhorias (não pedidas): retificar bordas onduladas de peça cortada à mão, README mais completo.
 - Migração para o domínio da AllSets: `MIGRACAO_ALLSETS.md` (domínio ainda não informado; Firebase novo ainda não criado).
-- Quadro novo impresso (98 x 148): falta conferir com trena (820 / 1320 mm) e validar precisão com peça de medida conhecida.
+- Quadro novo impresso (98 x 148): CONFERIDO com trena em 03/12/2026 (bordas externas: 920 horizontal, 1424 vertical, 1696 diagonal) → `print_scale` {x: 1, y: 1.0028} no perfil (versão 2026-12-03.9). A fita De Bruijn também é esticada (`buildRibbonCells` em lib/ribbon.js monta pelo perfil nominal e escala). Falta validar com peça de medida conhecida. Desenho para conferência: `molde flat/medidas_quadro.pdf`.
 - Comparar a geometria estilo João com um desenho real do João da mesma peça (meta: desvio médio ≤ 1 mm).
