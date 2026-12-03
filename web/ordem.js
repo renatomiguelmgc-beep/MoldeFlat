@@ -301,7 +301,7 @@ function dxfWithText(geo, text) {
 function addGravacaoLayer(dxf, L) {
   return dxf
     .replace(/0\nLAYER\n2\nLINHAS\n/, (m) => "0\nLAYER\n2\nGRAVACAO\n70\n0\n62\n3\n6\nCONTINUOUS\n" + m)
-    .replace(/(0\nTABLE\n2\nLAYER\n70\n)3\n/, (m, a) => a + "4\n")
+    .replace(/(0\nTABLE\n2\nLAYER\n70\n)(\d+)\n/, (m, a, n) => a + (parseInt(n, 10) + 1) + "\n")
     .replace(/0\nENDSEC\n0\nEOF\n$/, () => L.join("\n") + "\n0\nENDSEC\n0\nEOF\n");
 }
 
@@ -1196,6 +1196,8 @@ el("btnDxfFotoZip").addEventListener("click", async () => {
   const foto = await new Promise((res) => h.canvas.toBlob(res, "image/jpeg", 0.92));
   const nota = "DXF + FOTO DE FUNDO (MoldeFlat)\r\n\r\n" +
     "molde.dxf  - contornos, furos e o código gravado (camada GRAVACAO), em mm.\r\n" +
+    "             Camada MOLDURA (cinza): a borda do quadro e os 4 marcadores dos cantos = a borda da foto.\r\n" +
+    "             Para encaixar a foto, faça os cantos da imagem coincidirem com os cantos da MOLDURA.\r\n" +
     "foto.jpg   - a foto corrigida (sem perspectiva), na mesma escala do DXF.\r\n\r\n" +
     "Para ver a foto atrás do desenho no CAD (AutoCAD, BricsCAD, DraftSight, ZWCAD):\r\n" +
     "  1) Abra molde.dxf.\r\n" +

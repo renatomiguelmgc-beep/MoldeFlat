@@ -20,7 +20,7 @@
  * Configuração / estado
  * ------------------------------------------------------------------ */
 
-const APP_VERSION = "2026-12-03.5";
+const APP_VERSION = "2026-12-03.6";
 const DETECT_MAX_SIDE = 1400;   // 1a tentativa de detecção (rápida); se faltar marcador, tenta resoluções maiores
 const OUTPUT_TARGET_LONG = 2400; // lado maior da imagem retificada final (qualidade x tamanho de arquivo)
 const LEGEND_HEIGHT_MM = 25;     // faixa extra no rodapé da imagem final para a régua de escala
@@ -2226,13 +2226,31 @@ function vectorToDXF(vec, matHeightMm) {
   add(0, "TABLE"); add(2, "LTYPE"); add(70, 1);
   add(0, "LTYPE"); add(2, "CONTINUOUS"); add(70, 0); add(3, "Solid line"); add(72, 65); add(73, 0); add(40, "0.0");
   add(0, "ENDTAB");
-  add(0, "TABLE"); add(2, "LAYER"); add(70, 3);
+  const fr = vec.frame;
+  add(0, "TABLE"); add(2, "LAYER"); add(70, fr ? 4 : 3);
+  if (fr) { add(0, "LAYER"); add(2, "MOLDURA"); add(70, 0); add(62, 8); add(6, "CONTINUOUS"); }
   add(0, "LAYER"); add(2, "CONTORNO"); add(70, 0); add(62, 7); add(6, "CONTINUOUS");
   add(0, "LAYER"); add(2, "FURO"); add(70, 0); add(62, 1); add(6, "CONTINUOUS");
   add(0, "LAYER"); add(2, "LINHAS"); add(70, 0); add(62, 2); add(6, "CONTINUOUS");
   add(0, "ENDTAB");
   add(0, "ENDSEC");
   add(0, "SECTION"); add(2, "ENTITIES");
+  // MOLDURA = borda do quadro (= borda da foto corrigida) + os marcadores dos cantos, em mm:
+  // referência para encaixar a foto atrás do desenho no CAD (cantos da foto = cantos da moldura).
+  if (fr) {
+    const poly = (pts, closed) => {
+      add(0, "POLYLINE"); add(8, "MOLDURA"); add(66, 1); add(70, closed ? 1 : 0);
+      for (const [x, y] of pts) { add(0, "VERTEX"); add(8, "MOLDURA"); add(10, x.toFixed(3)); add(20, (matHeightMm - y).toFixed(3)); add(30, "0.0"); }
+      add(0, "SEQEND"); add(8, "MOLDURA");
+    };
+    poly([[0, 0], [fr.w, 0], [fr.w, fr.h], [0, fr.h]], true);
+    for (const m of fr.markers || []) {
+      const s = m.s / 2, c = Math.min(15, s);
+      poly([[m.x - s, m.y - s], [m.x + s, m.y - s], [m.x + s, m.y + s], [m.x - s, m.y + s]], true);
+      poly([[m.x - c, m.y], [m.x + c, m.y]], false); // cruz no centro do marcador
+      poly([[m.x, m.y - c], [m.x, m.y + c]], false);
+    }
+  }
   for (const l of vec.loops) {
     const layer = l.hole ? "FURO" : "CONTORNO";
     if (l.circle) {
@@ -3496,6 +3514,13 @@ async function buildVectorView(holder) {
     try { regul = regularizarLoops(loops); loops = regul.loops; } catch (e) { regul = null; }
   }
   const view = { loops, lines: vectorInk.checked ? (raw.lines || []) : [], axes };
+  try {
+    const prof = currentProfile;
+    view.frame = {
+      w: outW / pxPerMm, h: outH / pxPerMm,
+      markers: (prof.markers || []).map((m) => Object.assign({ s: prof.marker_size_mm || 0 }, markerRealXY(m, prof))).filter((m) => m.s > 0),
+    };
+  } catch (e) { view.frame = { w: outW / pxPerMm, h: outH / pxPerMm, markers: [] }; }
   view.dxf = vectorToDXF(view, outH / pxPerMm);
   view.svg = vectorToSVG(view, outW / pxPerMm, outH / pxPerMm);
   holder.vector = view;
