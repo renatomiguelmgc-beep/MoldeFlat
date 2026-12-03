@@ -20,7 +20,7 @@
  * Configuração / estado
  * ------------------------------------------------------------------ */
 
-const APP_VERSION = "2026-12-03.1";
+const APP_VERSION = "2026-12-03.2";
 const DETECT_MAX_SIDE = 1400;   // 1a tentativa de detecção (rápida); se faltar marcador, tenta resoluções maiores
 const OUTPUT_TARGET_LONG = 2400; // lado maior da imagem retificada final (qualidade x tamanho de arquivo)
 const LEGEND_HEIGHT_MM = 25;     // faixa extra no rodapé da imagem final para a régua de escala
@@ -3198,11 +3198,20 @@ function bindFlag(cb, key, onChange) {
   });
 }
 const rerunVector = () => { if (currentResult) currentResult.vectorPromise = runVectorization(currentResult); };
-bindFlag(vectorToggle, "moldeflat_vector_auto", rerunVector);
+// Uma opção só na tela ("Vetorizar"): liga/desliga junto a janela interna, a geometria estilo João e as
+// linhas de caneta (as três caixas continuam no HTML, escondidas, seguindo a principal).
+function syncVectorExtras() {
+  for (const [cb, key] of [[vectorWindows, "moldeflat_vector_windows"], [vectorRegul, "moldeflat_vector_regul"], [vectorInk, "moldeflat_vector_ink"]]) {
+    cb.checked = vectorToggle.checked;
+    try { localStorage.setItem(key, cb.checked ? "1" : "0"); } catch (e) { /* ok */ }
+  }
+}
+bindFlag(vectorToggle, "moldeflat_vector_auto", () => { syncVectorExtras(); rerunVector(); });
 bindFlag(vectorInk, "moldeflat_vector_ink", rerunVector);
 const rebuildView = () => { if (currentResult && currentResult.vectorRaw) currentResult.vectorPromise = buildVectorView(currentResult); };
 bindFlag(vectorWindows, "moldeflat_vector_windows", rebuildView);
 bindFlag(vectorRegul, "moldeflat_vector_regul", rebuildView);
+syncVectorExtras();
 try { const sv = localStorage.getItem("moldeflat_vector_sym"); if (sv) vectorSym.value = sv; } catch (e) { /* padrão */ }
 vectorSym.addEventListener("change", () => {
   try { localStorage.setItem("moldeflat_vector_sym", vectorSym.value); } catch (e) { /* ok */ }
