@@ -10,7 +10,7 @@
  *  - cantos refinados: cada reta reajustada por mínimos quadrados, canto no cruzamento das retas;
  *  - R3 em todo canto vivo (≥ 12°); onde R3 não cabe, R2; onde nem R2 cabe, conta como "sem raio";
  *  - recorte que é basicamente um retângulo vira retângulo perfeito com cantos arredondados;
- *  - furo redondo: diâmetro arredondado para o padrão Ø8/10/12/13/16.
+ *  - furo redondo: diâmetro arredondado para o padrão Ø8/10/12/13/16/18.
  *
  * Entrada em mm com Y para BAIXO (como o resto do MoldeFlat); por dentro roda em Y para cima
  * (convenção do DXF, bulge positivo = anti-horário) e converte na saída.
@@ -20,7 +20,7 @@
 
   const TOL = { line: 1.8, arc: 1.4, cornerDeg: 35, fillet: 3, filletMin: 2, filletMinDeg: 12, minJog: 6, straight: 0.9, outlineArc: 1.2 };
   const NICE = [3, 5, 8, 10, 12, 15, 20, 25, 30, 35, 40, 50, 60, 70, 75, 80, 100, 120, 150, 200, 250, 300, 400, 500, 600, 800, 1000];
-  const HOLE_STD = [8, 10, 12, 13, 16];
+  const HOLE_STD = [8, 10, 12, 13, 16, 18];
   const st = { chainTol: 4.0, chainMinPts: 24, chainDepth: 4, smallFillets: 0, sharpLeft: 0 };
 
   const P = (x, y) => ({ x, y });
@@ -575,9 +575,9 @@
     const r = regularizarContorno(dense);
     return r ? Object.assign(r, { retangulo: false }) : null;
   }
-  // diâmetro do furo para o padrão (Ø8/10/12/13/16) quando perto; furos grandes ficam como medidos
+  // diâmetro do furo para o padrão (Ø8/10/12/13/16/18) quando perto; furos grandes ficam como medidos
   function furoPadrao(diametro) {
-    if (diametro > 18) return diametro;
+    if (diametro > 20) return diametro;
     let best = HOLE_STD[0];
     for (const s of HOLE_STD) if (Math.abs(s - diametro) < Math.abs(best - diametro)) best = s;
     return Math.abs(best - diametro) <= 1.5 ? best : diametro;

@@ -1,0 +1,13 @@
+name = "moldeflat-leitura"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# Chave PÚBLICA do Firebase (a mesma do web/firebase-config.js): só serve para conferir o login.
+FIREBASE_API_KEY = "AIzaSyCp6J90yeX6l4sYPkG7xUWD1XcJvbAmKBM"
+# Sites que podem chamar este servidor (separados por vírgula)
+ALLOWED_ORIGINS = "https://renatomiguelmgc-beep.github.io,http://localhost:8765"
+
+# A chave da Anthropic NÃO fica aqui. Cadastre com:
+#   npx wrangler secret put ANTHROPIC_API_KEY

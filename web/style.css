@@ -555,3 +555,9 @@ body.camera-mode .camera-actions {
 .combo-opt:hover, .combo-opt:focus-visible { background: var(--accent-soft); outline: none; }
 .combo-opt.sel { background: var(--accent-soft); }
 .combo-empty { padding: 10px 12px; color: var(--muted); font-size: 0.85rem; }
+
+/* leitura por IA */
+#leituraStatus { white-space: pre-line; }
+#leituraStatus.ok { color: #18a957; }
+#leituraStatus.warn { color: #d97706; }
+#btnLeituraIA { width: 100%; margin: 6px 0 2px; }

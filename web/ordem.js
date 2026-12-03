@@ -255,7 +255,7 @@ function pieceGeometry(pc, mirror) {
     : { hole: l.hole, circle: null, pts: l.pts.map((p) => (p.bulge ? { x: tx(p.x), y: ty(p.y), bulge: mirror ? -p.bulge : p.bulge } : { x: tx(p.x), y: ty(p.y) })) };
   return {
     loops: [mapLoop(pc.loop), ...pc.holes.map(mapLoop)],
-    lines: pc.lines.map((ln) => ({ pts: ln.pts.map((p) => ({ x: tx(p.x), y: ty(p.y) })) })),
+    lines: pc.lines.map((ln) => Object.assign({ pts: ln.pts.map((p) => ({ x: tx(p.x), y: ty(p.y) })) }, ln.angulo ? { angulo: ln.angulo } : {})),
     w: pc.box.w, h: pc.box.h,
   };
 }
@@ -750,6 +750,28 @@ function redrawOverlay(holder, semNumeros, semEixos) {
     st.forEach((p, j) => (j ? ctx.lineTo(p.x * k, p.y * k) : ctx.moveTo(p.x * k, p.y * k)));
     ctx.stroke();
   }
+  // o que a leitura por IA leu: ângulo junto da dobra, diâmetro junto do furo (ciano)
+  {
+    const fs = Math.max(12, ov.width / 90);
+    ctx.font = "bold " + fs + "px Arial";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const rotulo = (t, x, y) => {
+      const w = ctx.measureText(t).width + 8;
+      ctx.fillStyle = "rgba(0,0,0,0.7)";
+      ctx.fillRect(x - w / 2, y - fs / 2 - 3, w, fs + 6);
+      ctx.fillStyle = "#00e5ff";
+      ctx.fillText(t, x, y);
+    };
+    for (const ln of holder.vector.lines || []) {
+      if (!ln.angulo || ln.pts.length < 2) continue;
+      const a = ln.pts[0], b = ln.pts[ln.pts.length - 1];
+      rotulo(ln.angulo + "°", ((a.x + b.x) / 2) * k, ((a.y + b.y) / 2) * k);
+    }
+    for (const l of holder.vector.loops || []) {
+      if (l.hole && l.diamLido && l.circle) rotulo("Ø" + String(l.diamLido).replace(".", ","), l.circle.cx * k, (l.circle.cy - l.circle.r - 6) * k);
+    }
+  }
   if (!semNumeros) {
     // o número tem que ser legível na TELA do celular (a imagem é reduzida): raio mínimo ~13 px de tela
     const shown = el("resultCanvas").getBoundingClientRect().width;
@@ -1166,10 +1188,19 @@ function fotoComLinhasCanvas(holder) {
   redrawOverlay(holder);
   return out;
 }
+// Só a área do quadro (sem a faixa da régua de 100 mm embaixo): os cantos da imagem = cantos da MOLDURA do DXF
+function fotoSoQuadro(holder) {
+  const { outW, outH } = holder.geo;
+  if (holder.canvas.height === outH) return holder.canvas;
+  const c = document.createElement("canvas");
+  c.width = outW; c.height = outH;
+  c.getContext("2d").drawImage(holder.canvas, 0, 0);
+  return c;
+}
 // SVG: foto embutida + contornos e código como vetores (abre no Inkscape, Illustrator, CorelDRAW e no navegador)
 function svgComFoto(holder) {
   const k = holder.geo.pxPerMm, W = holder.geo.outW / k, H = holder.geo.outH / k;
-  const url = holder.canvas.toDataURL("image/jpeg", 0.85);
+  const url = fotoSoQuadro(holder).toDataURL("image/jpeg", 0.85);
   let svg = holder.vector.svg.replace(/#000000/g, "#18ff6d").replace("<svg ", '<svg xmlns:xlink="http://www.w3.org/1999/xlink" ');
   const i = svg.indexOf(">", svg.indexOf("<svg")) + 1;
   svg = svg.slice(0, i) + '\n  <image id="FOTO" x="0" y="0" width="' + W.toFixed(3) + '" height="' + H.toFixed(3) + '" href="' + url + '" xlink:href="' + url + '"/>' + svg.slice(i);
@@ -1193,7 +1224,7 @@ el("btnDxfFotoZip").addEventListener("click", async () => {
   const h = currentResult;
   if (!h || !h.vector) return;
   const k = h.geo.pxPerMm, W = h.geo.outW / k, H = h.geo.outH / k, mmPx = 1 / k;
-  const foto = await new Promise((res) => h.canvas.toBlob(res, "image/jpeg", 0.92));
+  const foto = await new Promise((res) => fotoSoQuadro(h).toBlob(res, "image/jpeg", 0.92));
   const nota = "DXF + FOTO DE FUNDO (MoldeFlat)\r\n\r\n" +
     "molde.dxf  - contornos, furos e o código gravado (camada GRAVACAO), em mm.\r\n" +
     "             Camada MOLDURA (cinza): a borda do quadro e os 4 marcadores dos cantos = a borda da foto.\r\n" +
@@ -1202,9 +1233,14 @@ el("btnDxfFotoZip").addEventListener("click", async () => {
     "Para ver a foto atrás do desenho no CAD (AutoCAD, BricsCAD, DraftSight, ZWCAD):\r\n" +
     "  1) Abra molde.dxf.\r\n" +
     "  2) Comando IMAGEATTACH (ou Inserir > Referência de imagem) e escolha foto.jpg.\r\n" +
-    "  3) Ponto de inserção: 0,0  (canto de baixo à esquerda da foto).\r\n" +
-    "  4) Escala: " + mmPx.toFixed(6).replace(".", ",") + " mm por pixel  (a foto fica com " + W.toFixed(1).replace(".", ",") + " x " + H.toFixed(1).replace(".", ",") + " mm).\r\n" +
+    "  3) Ponto de inserção: 0,0  (canto de baixo à esquerda da foto = canto de baixo à esquerda da MOLDURA).\r\n" +
+    "  4) Escala: a foto tem que ficar com " + W.toFixed(1).replace(".", ",") + " x " + H.toFixed(1).replace(".", ",") + " mm (" + mmPx.toFixed(6).replace(".", ",") + " mm por pixel).\r\n" +
+    "     No AutoCAD o fator de escala do IMAGEATTACH é a LARGURA da imagem: digite " + W.toFixed(3) + ".\r\n" +
     "  5) Rotação: 0. Mande a imagem para trás (DRAWORDER) se ela cobrir o desenho.\r\n\r\n" +
+    "Ajuste fino (o jeito mais preciso): comando ALIGN (ALINHAR) na imagem, com 2 pares de pontos:\r\n" +
+    "  centro do marcador de um canto na foto -> cruz do mesmo marcador na MOLDURA, e o mesmo com o\r\n" +
+    "  marcador do canto OPOSTO (na diagonal). Responda SIM para escalar. Não use a régua de 100 mm:\r\n" +
+    "  ela é curta e um erro de clique de 1 mm nela vira 10 mm no quadro inteiro.\r\n\r\n" +
     "Foto: " + h.geo.outW + " x " + h.geo.outH + " pixels.\r\n";
   const zip = await buildZip([
     { name: "molde.dxf", blob: new Blob([dxfFotoComGravacao(h)]) },

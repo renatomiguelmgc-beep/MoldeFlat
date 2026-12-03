@@ -4,3 +4,8 @@ web/mats/*.png
 
 # Material de referencia vindo do ALLCAD (pendrive): NUNCA subir para o GitHub (repositorio publico)
 ALLCAD_importado/
+
+# servidor de leitura: segredos locais e cache do wrangler
+.wrangler/
+.dev.vars
+

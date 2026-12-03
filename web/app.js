@@ -20,7 +20,7 @@
  * Configuração / estado
  * ------------------------------------------------------------------ */
 
-const APP_VERSION = "2026-12-03.6";
+const APP_VERSION = "2026-12-03.8";
 const DETECT_MAX_SIDE = 1400;   // 1a tentativa de detecção (rápida); se faltar marcador, tenta resoluções maiores
 const OUTPUT_TARGET_LONG = 2400; // lado maior da imagem retificada final (qualidade x tamanho de arquivo)
 const LEGEND_HEIGHT_MM = 25;     // faixa extra no rodapé da imagem final para a régua de escala
@@ -801,6 +801,8 @@ async function processImage() {
   currentResult = {
     canvas: finalCanvas, profileName: currentProfile.nome, errPct: calibration.maxAbsErrorPct,
     geo: { canvas: finalCanvas, outW, outH, pxPerMm, profile: currentProfile },
+    // foto original + correção: para recortar uma peça em resolução maior (leitura da letra de mão)
+    amostra: { srcData, srcW, srcH, Hinv, lens, pxPerMm },
   };
   currentResult.vectorPromise = runVectorization(currentResult);
   btnMoreYes.disabled = false;
@@ -2265,6 +2267,16 @@ function vectorToDXF(vec, matHeightMm) {
     add(0, "POLYLINE"); add(8, "LINHAS"); add(66, 1); add(70, 0);
     for (const p of ln.pts) { add(0, "VERTEX"); add(8, "LINHAS"); add(10, p.x.toFixed(3)); add(20, (matHeightMm - p.y).toFixed(3)); add(30, "0.0"); }
     add(0, "SEQEND"); add(8, "LINHAS");
+    // ângulo da dobra (lido da letra de mão): texto junto do meio da linha, alinhado com ela
+    if (ln.angulo && ln.pts.length >= 2) {
+      const a = ln.pts[0], b = ln.pts[ln.pts.length - 1];
+      const ax = a.x, ay = matHeightMm - a.y, bx = b.x, by = matHeightMm - b.y;
+      let ang = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
+      if (ang > 90) ang -= 180; else if (ang <= -90) ang += 180; // sempre legível
+      const L = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / L, ny = (bx - ax) / L;
+      const h = 6, tx = (ax + bx) / 2 + nx * 3, ty = (ay + by) / 2 + ny * 3;
+      add(0, "TEXT"); add(8, "LINHAS"); add(10, tx.toFixed(3)); add(20, ty.toFixed(3)); add(30, "0.0"); add(40, h); add(1, ln.angulo); add(50, ang.toFixed(2));
+    }
   }
   add(0, "ENDSEC"); add(0, "EOF");
   return L.join("\n") + "\n";
@@ -3521,6 +3533,8 @@ async function buildVectorView(holder) {
       markers: (prof.markers || []).map((m) => Object.assign({ s: prof.marker_size_mm || 0 }, markerRealXY(m, prof))).filter((m) => m.s > 0),
     };
   } catch (e) { view.frame = { w: outW / pxPerMm, h: outH / pxPerMm, markers: [] }; }
+  // o que a leitura por IA já leu nesta foto (furo no diâmetro lido, ângulo da dobra) continua valendo
+  if (holder.leituraIA && typeof aplicarLeituraVetor === "function") aplicarLeituraVetor(view, holder.leituraIA);
   view.dxf = vectorToDXF(view, outH / pxPerMm);
   view.svg = vectorToSVG(view, outW / pxPerMm, outH / pxPerMm);
   holder.vector = view;

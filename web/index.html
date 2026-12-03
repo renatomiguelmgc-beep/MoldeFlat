@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>MoldeFlat</title>
-<link rel="stylesheet" href="style.css?v=2026-12-03.6" />
+<link rel="stylesheet" href="style.css?v=2026-12-03.8" />
 
 <!-- PWA: instalar na tela inicial -->
 <link rel="manifest" href="manifest.json" />
@@ -197,6 +197,8 @@
       <div id="pecasBox" class="pecas-box hidden">
         <h3>Dados de cada peça</h3>
         <p id="pecasResumo" class="hint"></p>
+        <button id="btnLeituraIA" class="btn btn-secondary" type="button">🔎 Ler etiqueta, dobras e furos (IA)</button>
+        <p id="leituraStatus" class="hint">Lê o que está escrito à mão em cada peça e preenche a ficha. As fotos das peças são enviadas para a leitura.</p>
         <div id="pecasList" class="pecas-list"></div>
       </div>
       <div id="vectorActions" class="result-actions hidden">
@@ -288,21 +290,22 @@
 <datalist id="dl_vfab"></datalist><datalist id="dl_vmod"></datalist><datalist id="dl_vmed"></datalist>
 
 <footer class="footer">
-  <p>100% local no navegador — nenhuma foto é enviada a servidor algum. Ordem e cadastros ficam salvos neste aparelho.</p>
-  <p>versão 2026-12-03.6</p>
+  <p>O processamento é feito no navegador. As fotos só saem do aparelho quando você envia por e-mail ou usa a leitura por IA. Ordem e cadastros ficam salvos neste aparelho.</p>
+  <p>versão 2026-12-03.8</p>
 </footer>
 
 </div>
 
-<script src="lib/cv.js?v=2026-12-03.6"></script>
-<script src="lib/aruco.js?v=2026-12-03.6"></script>
-<script src="lib/ribbon.js?v=2026-12-03.6"></script>
-<script src="regularizar.js?v=2026-12-03.6"></script>
-<script src="app.js?v=2026-12-03.6"></script>
-<script src="gravacao.js?v=2026-12-03.6"></script>
-<script src="allsets-padroes.js?v=2026-12-03.6"></script>
-<script src="ordem.js?v=2026-12-03.6"></script>
-<script src="firebase-config.js?v=2026-12-03.6"></script>
-<script src="auth.js?v=2026-12-03.6"></script>
+<script src="lib/cv.js?v=2026-12-03.8"></script>
+<script src="lib/aruco.js?v=2026-12-03.8"></script>
+<script src="lib/ribbon.js?v=2026-12-03.8"></script>
+<script src="regularizar.js?v=2026-12-03.8"></script>
+<script src="app.js?v=2026-12-03.8"></script>
+<script src="gravacao.js?v=2026-12-03.8"></script>
+<script src="allsets-padroes.js?v=2026-12-03.8"></script>
+<script src="ordem.js?v=2026-12-03.8"></script>
+<script src="leitura-ia.js?v=2026-12-03.8"></script>
+<script src="firebase-config.js?v=2026-12-03.8"></script>
+<script src="auth.js?v=2026-12-03.8"></script>
 </body>
 </html>
