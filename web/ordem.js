@@ -1197,6 +1197,23 @@ function fotoSoQuadro(holder) {
   c.getContext("2d").drawImage(holder.canvas, 0, 0);
   return c;
 }
+// JPG "sem unidade": cabeçalho JFIF com unidade 0 e densidade 1:1. Assim o AutoCAD não usa um DPI
+// da imagem para calcular o tamanho dela: no IMAGEATTACH, largura = fator de escala (em mm).
+async function jpegSemDpi(blob) {
+  const b = new Uint8Array(await blob.arrayBuffer());
+  const jfif = b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff && b[3] === 0xe0 &&
+    b[6] === 0x4a && b[7] === 0x46 && b[8] === 0x49 && b[9] === 0x46 && b[10] === 0;
+  if (jfif) {
+    b[13] = 0; b[14] = 0; b[15] = 1; b[16] = 0; b[17] = 1;
+    return new Blob([b], { type: "image/jpeg" });
+  }
+  const app0 = new Uint8Array([0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0]);
+  return new Blob([b.subarray(0, 2), app0, b.subarray(2)], { type: "image/jpeg" });
+}
+// Script do AutoCAD: anexa foto.jpg com o canto de baixo à esquerda em 0,0, largura W mm, atrás do desenho.
+function scriptAnexarFoto(W) {
+  return ["_.-IMAGEATTACH", '"foto.jpg"', "0,0", W.toFixed(4), "0", "_.DRAWORDER", "_L", "", "_B", "_.ZOOM", "_E", ""].join("\r\n");
+}
 // SVG: foto embutida + contornos e código como vetores (abre no Inkscape, Illustrator, CorelDRAW e no navegador)
 function svgComFoto(holder) {
   const k = holder.geo.pxPerMm, W = holder.geo.outW / k, H = holder.geo.outH / k;
@@ -1224,13 +1241,19 @@ el("btnDxfFotoZip").addEventListener("click", async () => {
   const h = currentResult;
   if (!h || !h.vector) return;
   const k = h.geo.pxPerMm, W = h.geo.outW / k, H = h.geo.outH / k, mmPx = 1 / k;
-  const foto = await new Promise((res) => fotoSoQuadro(h).toBlob(res, "image/jpeg", 0.92));
+  const foto = await jpegSemDpi(await new Promise((res) => fotoSoQuadro(h).toBlob(res, "image/jpeg", 0.92)));
   const nota = "DXF + FOTO DE FUNDO (MoldeFlat)\r\n\r\n" +
-    "molde.dxf  - contornos, furos e o código gravado (camada GRAVACAO), em mm.\r\n" +
-    "             Camada MOLDURA (cinza): a borda do quadro e os 4 marcadores dos cantos = a borda da foto.\r\n" +
-    "             Para encaixar a foto, faça os cantos da imagem coincidirem com os cantos da MOLDURA.\r\n" +
-    "foto.jpg   - a foto corrigida (sem perspectiva), na mesma escala do DXF.\r\n\r\n" +
-    "Para ver a foto atrás do desenho no CAD (AutoCAD, BricsCAD, DraftSight, ZWCAD):\r\n" +
+    "molde.dxf        - contornos, furos e o código gravado (camada GRAVACAO), em mm.\r\n" +
+    "                   Camada MOLDURA (cinza): a borda do quadro e os 4 marcadores dos cantos = a borda da foto.\r\n" +
+    "foto.jpg         - a foto corrigida (sem perspectiva), na mesma escala do DXF.\r\n" +
+    "anexar_foto.scr  - script do AutoCAD que põe a foto no lugar certo sozinho.\r\n\r\n" +
+    "JEITO MAIS FÁCIL (AutoCAD):\r\n" +
+    "  1) EXTRAIA o .zip para uma pasta (não abra direto de dentro do .zip).\r\n" +
+    "  2) Abra molde.dxf dessa pasta.\r\n" +
+    "  3) Arraste anexar_foto.scr para dentro da janela do desenho (ou comando SCRIPT e escolha o arquivo).\r\n" +
+    "     A foto entra em 0,0, com " + W.toFixed(1).replace(".", ",") + " mm de largura, atrás do desenho.\r\n" +
+    "  Conferência: os quadrados brancos da foto têm que cair dentro dos quadrados cinza da MOLDURA.\r\n\r\n" +
+    "Se preferir fazer à mão (AutoCAD, BricsCAD, DraftSight, ZWCAD):\r\n" +
     "  1) Abra molde.dxf.\r\n" +
     "  2) Comando IMAGEATTACH (ou Inserir > Referência de imagem) e escolha foto.jpg.\r\n" +
     "  3) Ponto de inserção: 0,0  (canto de baixo à esquerda da foto = canto de baixo à esquerda da MOLDURA).\r\n" +
@@ -1245,6 +1268,7 @@ el("btnDxfFotoZip").addEventListener("click", async () => {
   const zip = await buildZip([
     { name: "molde.dxf", blob: new Blob([dxfFotoComGravacao(h)]) },
     { name: "foto.jpg", blob: foto },
+    { name: "anexar_foto.scr", blob: new Blob([scriptAnexarFoto(W)]) },
     { name: "LEIA-ME.txt", blob: new Blob([nota]) },
   ]);
   triggerDownload(zip, "molde_" + fileStamp(new Date()) + "_dxf_com_foto.zip");
