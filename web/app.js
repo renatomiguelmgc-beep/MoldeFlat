@@ -20,7 +20,7 @@
  * Configuração / estado
  * ------------------------------------------------------------------ */
 
-const APP_VERSION = "2026-12-04.1";
+const APP_VERSION = "2026-12-16.1";
 const DETECT_MAX_SIDE = 1400;   // 1a tentativa de detecção (rápida); se faltar marcador, tenta resoluções maiores
 const OUTPUT_TARGET_LONG = 2400; // lado maior da imagem retificada final (qualidade x tamanho de arquivo)
 const LEGEND_HEIGHT_MM = 25;     // faixa extra no rodapé da imagem final para a régua de escala
@@ -2697,6 +2697,175 @@ function symSymmetrizeHoles(circles, axis) {
   return { circles: out, unpaired };
 }
 
+// Furos marcados em VERMELHO: o desenhista circula o furo com caneta vermelha e o diâmetro do círculo
+// desenhado É o diâmetro do furo. Acha traços finos e escuros DENTRO da peça, ajusta círculos (Hough +
+// mínimos quadrados) e só aceita os que são de tinta vermelha: na foto o traço fino de caneta vira um
+// risco quase cinza (o JPEG espalha a cor), então a cor é medida no traço e ao redor dele, comparada
+// com o papel. Números, letras e rabiscos que encostam no círculo não atrapalham.
+// Devolve [{ cx, cy, r (mm), cover (0-1), rms (mm), tint }]; com opts.todos devolve também os rejeitados.
+function extractRedHoles(data, w, h, pxPerMm, I, opts) {
+  opts = opts || {};
+  const N = w * h;
+  const { labels, keepLabel } = I;
+  const keepF = new Float32Array(N);
+  for (let i = 0; i < N; i++) if (labels[i] && keepLabel[labels[i]]) keepF[i] = 1;
+  const rE = Math.max(3, Math.round(3 * pxPerMm));            // ignora ~3 mm junto da borda da peça
+  const inner = boxSum(keepF, w, h, rE);
+  const fullE = (2 * rE + 1) * (2 * rE + 1) - 0.5;
+  // luminância e vermelhidão (R - max(G,B)); o papel (branco, creme, papelão) tem um valor-base local
+  const L = new Float32Array(N), S = new Float32Array(N), ok = new Float32Array(N);
+  for (let i = 0, j = 0; i < N; i++, j += 4) {
+    if (inner[i] < fullE) continue;
+    const r = data[j], g = data[j + 1], b = data[j + 2];
+    L[i] = (r + g + b) / 3;
+    S[i] = r - Math.max(g, b);
+    ok[i] = 1;
+  }
+  const Rb = Math.max(6, Math.round(14 * pxPerMm));
+  const den = boxSum(ok, w, h, Rb), numL = boxSum(L, w, h, Rb), numS = boxSum(S, w, h, Rb);
+  const D = new Float32Array(N), T = new Float32Array(N); // D = quanto mais escuro que o papel; T = quanto mais vermelho
+  const mask = new Uint8Array(N);
+  let nInk = 0;
+  for (let i = 0; i < N; i++) {
+    if (!ok[i] || den[i] < 30) continue;
+    D[i] = numL[i] / den[i] - L[i];
+    T[i] = S[i] - numS[i] / den[i];
+    if (D[i] >= 14) { mask[i] = 1; nInk++; }
+  }
+  if (nInk < 12) return [];
+  const Tsm = boxSum(T, w, h, 2);          // soma 5x5 do "vermelho" (espalha a cor que o JPEG borrou)
+  // componentes do traço escuro, juntando pedaços a até 2 px (JPEG quebra a tinta fina)
+  const dm = new Float32Array(N);
+  for (let i = 0; i < N; i++) dm[i] = mask[i];
+  const dd = boxSum(dm, w, h, 2);
+  const comp = new Int32Array(N);
+  const circles = [];
+  const stk = [];
+  let nc = 0;
+  for (let s = 0; s < N; s++) {
+    if (!mask[s] || comp[s]) continue;
+    nc++;
+    const pts = [];
+    comp[s] = nc; stk.length = 0; stk.push(s);
+    while (stk.length) {
+      const p = stk.pop(), x = p % w, y = (p - x) / w;
+      if (mask[p]) pts.push([x, y]);
+      for (let dy = -2; dy <= 2; dy++) {
+        const yy = y + dy;
+        if (yy < 0 || yy >= h) continue;
+        for (let dx = -2; dx <= 2; dx++) {
+          const xx = x + dx;
+          if (xx < 0 || xx >= w) continue;
+          const n = yy * w + xx;
+          if (!comp[n] && dd[n] > 0) { comp[n] = nc; stk.push(n); }
+        }
+      }
+    }
+    if (pts.length < 12) continue;
+    let qx0 = Infinity, qy0 = Infinity, qx1 = -Infinity, qy1 = -Infinity;
+    for (const p of pts) { if (p[0] < qx0) qx0 = p[0]; if (p[0] > qx1) qx1 = p[0]; if (p[1] < qy0) qy0 = p[1]; if (p[1] > qy1) qy1 = p[1]; }
+    if (pts.length > 1500 || Math.max(qx1 - qx0, qy1 - qy0) > 90 * pxPerMm) { // linha ou contorno comprido: não é círculo de furo
+      if (opts.skips) opts.skips.push({ x: Math.round(qx0 / pxPerMm), y: Math.round(qy0 / pxPerMm), n: pts.length, span: Math.round(Math.max(qx1 - qx0, qy1 - qy0) / pxPerMm) });
+      continue;
+    }
+    let rest = pts;
+    for (let tries = 0; tries < 4 && rest.length >= 12; tries++) {
+      const c = fitRedCircle(rest, pxPerMm);
+      if (!c) { if (opts.skips && tries === 0) opts.skips.push({ semCirculo: true, x: Math.round(qx0 / pxPerMm), y: Math.round(qy0 / pxPerMm), n: pts.length, span: Math.round(Math.max(qx1 - qx0, qy1 - qy0) / pxPerMm) }); break; }
+      // cor do traço: média do "vermelho" (5x5) sobre os pixels do círculo
+      let tsum = 0, tn = 0;
+      for (const p of rest) {
+        if (Math.abs(Math.hypot(p[0] - c.cx, p[1] - c.cy) - c.r) <= 2.2) { tsum += Tsm[p[1] * w + p[0]] / 25; tn++; }
+      }
+      const tint = tn ? tsum / tn : 0;
+      const circ = { cx: c.cx / pxPerMm, cy: c.cy / pxPerMm, r: c.r / pxPerMm, cover: c.cover, rms: c.rms / pxPerMm, tint };
+      if (tint >= 2 && 2 * circ.r >= 8) circles.push(circ); // números e rabiscos vermelhos (< 8 mm) e traços sem vermelho ficam de fora
+      else if (opts.todos) circles.push(Object.assign(circ, { rejeitado: true }));
+      rest = rest.filter((p) => Math.abs(Math.hypot(p[0] - c.cx, p[1] - c.cy) - c.r) > 3.5);
+    }
+  }
+  return circles;
+}
+
+// Melhor círculo (raio 2 a 40 mm) que passa por um conjunto de pixels vermelhos: Hough por raio e depois
+// refino por mínimos quadrados (Kasa) só com os pixels que estão no traço. Exige o círculo quase todo fechado.
+function fitRedCircle(pts, pxPerMm) {
+  const rMin = Math.max(3, 2 * pxPerMm), rMax = 40 * pxPerMm;
+  let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+  for (const p of pts) { if (p[0] < bx0) bx0 = p[0]; if (p[0] > bx1) bx1 = p[0]; if (p[1] < by0) by0 = p[1]; if (p[1] > by1) by1 = p[1]; }
+  // o centro de um círculo que o conjunto cobre fica a no máximo ~(maior lado) de distância
+  const span = Math.max(bx1 - bx0, by1 - by0);
+  if (span < 2 * rMin - 2) return null;
+  const pad = Math.min(Math.ceil(rMax), Math.ceil(span)) + 2;
+  const aw = Math.ceil(bx1 - bx0) + 2 * pad + 1, ah = Math.ceil(by1 - by0) + 2 * pad + 1;
+  const acc = new Int32Array(aw * ah);
+  const rUpper = Math.min(rMax, span / 2 + 3);
+  const step = Math.max(0.5 * pxPerMm, 0.8);
+  let best = null;
+  for (let r = rMin; r <= rUpper; r += step) {
+    acc.fill(0);
+    const na = Math.max(16, Math.ceil(2 * Math.PI * r));
+    for (const p of pts) {
+      for (let k = 0; k < na; k++) {
+        const a = (2 * Math.PI * k) / na;
+        const x = Math.round(p[0] - bx0 + pad + r * Math.cos(a)), y = Math.round(p[1] - by0 + pad + r * Math.sin(a));
+        if (x >= 0 && x < aw && y >= 0 && y < ah) acc[y * aw + x]++;
+      }
+    }
+    let pk = 0, pi = -1;
+    for (let y = 1; y < ah - 1; y++) {
+      for (let x = 1; x < aw - 1; x++) {
+        const i = y * aw + x;
+        if (acc[i] < pk * 0.4 && pk) continue;
+        const v = acc[i] + acc[i - 1] + acc[i + 1] + acc[i - aw] + acc[i + aw] + acc[i - aw - 1] + acc[i - aw + 1] + acc[i + aw - 1] + acc[i + aw + 1];
+        if (v > pk) { pk = v; pi = i; }
+      }
+    }
+    if (pi < 0) continue;
+    const cx = (pi % aw) + bx0 - pad, cy = Math.floor(pi / aw) + by0 - pad;
+    let inl = 0;
+    const bins = new Uint8Array(24);
+    for (const p of pts) {
+      const d = Math.hypot(p[0] - cx, p[1] - cy);
+      if (Math.abs(d - r) <= 2.2) { inl++; bins[Math.min(23, Math.floor(((Math.atan2(p[1] - cy, p[0] - cx) + Math.PI) / (2 * Math.PI)) * 24))] = 1; }
+    }
+    const cov = bins.reduce((a, b) => a + b, 0);
+    if (cov < 17 || inl < 0.45 * 2 * Math.PI * r) continue;
+    if (!best || inl > best.inl) best = { cx, cy, r, inl };
+  }
+  if (!best) return null;
+  // refino: Kasa só com os pixels no traço (±2,2 px), 3 rodadas
+  let { cx, cy, r } = best;
+  const bands = [3, 2.4, 1.8];
+  for (let it = 0; it < 3; it++) {
+    const band = bands[it];
+    const sel = pts.filter((p) => Math.abs(Math.hypot(p[0] - cx, p[1] - cy) - r) <= band);
+    if (sel.length < 8) break;
+    let mx = 0, my = 0;
+    for (const p of sel) { mx += p[0]; my += p[1]; }
+    mx /= sel.length; my /= sel.length;
+    let suu = 0, svv = 0, suv = 0, suuu = 0, svvv = 0, suvv = 0, svuu = 0;
+    for (const p of sel) {
+      const u = p[0] - mx, v = p[1] - my;
+      suu += u * u; svv += v * v; suv += u * v; suuu += u * u * u; svvv += v * v * v; suvv += u * v * v; svuu += v * u * u;
+    }
+    const det = suu * svv - suv * suv;
+    if (Math.abs(det) < 1e-9) break;
+    const uc = (0.5 * (suuu + suvv) * svv - 0.5 * (svvv + svuu) * suv) / det;
+    const vc = (0.5 * (svvv + svuu) * suu - 0.5 * (suuu + suvv) * suv) / det;
+    cx = mx + uc; cy = my + vc;
+    r = Math.sqrt(uc * uc + vc * vc + (suu + svv) / sel.length);
+  }
+  const sel = pts.filter((p) => Math.abs(Math.hypot(p[0] - cx, p[1] - cy) - r) <= 1.8);
+  let e2 = 0;
+  for (const p of sel) e2 += (Math.hypot(p[0] - cx, p[1] - cy) - r) ** 2;
+  const rms = sel.length ? Math.sqrt(e2 / sel.length) : 9;
+  const bins = new Uint8Array(24);
+  for (const p of sel) bins[Math.min(23, Math.floor(((Math.atan2(p[1] - cy, p[0] - cx) + Math.PI) / (2 * Math.PI)) * 24))] = 1;
+  const cover = bins.reduce((a, b) => a + b, 0) / 24;
+  if (cover < 0.7 || rms > 1.5 || r < rMin - 1 || r > rMax + 1) return null;
+  return { cx, cy, r, cover, rms };
+}
 /* VECTOR-END */
 
 function markerCenter(corners) {
@@ -3346,9 +3515,13 @@ async function runVectorization(holder) {
   holder.vecNote = "";
   const attempt = (noArcs) => {
     const img = canvas.getContext("2d").getImageData(0, 0, outW, outH);
-    const v = vectorizePiece(img.data, outW, outH, pxPerMm, profile, { keepInternals: vectorInk.checked, noArcs });
-    if (!v.error && vectorInk.checked && v.internals) {
-      try { v.lines = extractInkLines(img.data, outW, outH, pxPerMm, v.internals); } catch (e) { v.lines = []; holder.vecNote += " Linhas de caneta indisponíveis nesta foto."; }
+    const v = vectorizePiece(img.data, outW, outH, pxPerMm, profile, { keepInternals: true, noArcs });
+    if (!v.error && v.internals) {
+      if (vectorInk.checked) {
+        try { v.lines = extractInkLines(img.data, outW, outH, pxPerMm, v.internals); } catch (e) { v.lines = []; holder.vecNote += " Linhas de caneta indisponíveis nesta foto."; }
+      }
+      // tudo que está circulado em VERMELHO na peça é furo, com o diâmetro do círculo desenhado
+      try { v.redHoles = extractRedHoles(img.data, outW, outH, pxPerMm, v.internals); } catch (e) { v.redHoles = []; holder.vecNote += " Furos em vermelho indisponíveis nesta foto."; }
     }
     v.internals = null;
     return v;
@@ -3453,6 +3626,14 @@ async function buildVectorView(holder) {
   else loops = raw.silhouette || raw.loops.filter((l) => !l.hole || l.circle);
   const logoOut = dropMatLogo(loops, holder.geo.profile);
   loops = logoOut.loops;
+  // furos circulados em vermelho: entram sempre; se o furo também foi vazado no papel, vale o que a foto enxerga
+  let redAdded = 0;
+  for (const c of raw.redHoles || []) {
+    const dup = loops.some((l) => l.hole && l.circle && Math.hypot(l.circle.cx - c.cx, l.circle.cy - c.cy) < Math.max(l.circle.r, c.r) * 0.7);
+    if (dup) continue;
+    loops = loops.concat([{ pts: [], circle: { cx: c.cx, cy: c.cy, r: c.r }, hole: true, red: true, areaMm2: Math.PI * c.r * c.r, perimeterMm: 2 * Math.PI * c.r }]);
+    redAdded++;
+  }
   const notes = new Map(); // índice do contorno externo -> texto da simetria
   const axes = [];
   if (vectorSym.value !== "off") {
@@ -3555,7 +3736,7 @@ async function buildVectorView(holder) {
       (crossesMatLogo(l, holder.geo.profile) ? " · ATENÇÃO: a borda desta peça passa em cima do logo do centro do quadro e pode ter um dente de 1–2 mm ali — confira, ou mude a peça de lugar (cobrindo o logo inteiro ou longe dele)" : ""));
   });
   vectorInfo.textContent =
-    outer.length + " peça(s), uma linha fechada cada" + (holes ? ", " + holes + " furo(s)" : "") +
+    outer.length + " peça(s), uma linha fechada cada" + (holes ? ", " + holes + " furo(s)" + (redAdded ? " (" + redAdded + " marcado(s) em vermelho)" : "") : "") +
     (arcCount ? ", " + arcCount + " arco(s)" : "") + (view.lines.length ? ", " + view.lines.length + " linha(s) de caneta" : "") + " · " + nodes + " nós no total\n" +
     dims.join("\n") +
     (regul && (regul.st.pecas || regul.st.furosAjustados || regul.st.mantidas)

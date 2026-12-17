@@ -84,6 +84,11 @@ Ordem dos scripts no `index.html` importa: `lib/cv.js`, `lib/aruco.js`, `lib/rib
 - Publicar = `git push origin main` (GitHub Actions → GitHub Pages: https://renatomiguelmgc-beep.github.io/MoldeFlat/). SEMPRE conferir o resultado: o deploy já falhou 2 vezes por erro passageiro do GitHub; nesse caso, `git commit --allow-empty` + push. Conferência: o rodapé do site mostra a versão nova.
 - Testes de ponta a ponta no navegador: ver `dev-tests/LEIA-ME.md` (`make_synthetic_ordem.js` + `harness_ordem.js`, servidor na RAIZ do projeto e abrir `/web/`; para pular o login no teste local o harness já cuida).
 
+## Furos em vermelho e medição do quadro (16/12/2026, versão 2026-12-16.1)
+- Regra do usuário: **tudo que está circulado em VERMELHO na peça é furo, com o diâmetro do círculo desenhado.** `extractRedHoles` / `fitRedCircle` (bloco VECTOR de `web/app.js`): acha traço fino e escuro dentro da peça, ajusta círculo (Hough + Kasa) e só aceita se o traço tem tom vermelho (na foto a caneta fina vira quase cinza, por isso a cor é medida ao redor) e Ø >= 8 mm (números/rabiscos vermelhos menores ficam de fora). Ligado sempre; entra em `buildVectorView` como furo (`red: true`) e vai ao DXF na camada FURO. Se o furo também foi vazado no papel, vale o da foto. O "estilo João" ainda arredonda para 8/10/12/13/16 (até 1,5 mm); Ø20 passa direto. Teste: `node dev-tests/test_red_holes.js foto_corrigida.jpg` (achou os 9 furos da peça teste: 5 x Ø20, 16, 12, 10, 8).
+- Medição do quadro: `python dev-tests/medir_quadro.py foto_corrigida.jpg pasta_saida` (usa `dev-tests/ribbon_cells.js`) gera `relatorio_quadro.html` + CSV: tamanho/centro dos 4 marcadores, distâncias entre centros e desvio de cada borda da fita contra o projeto. 1ª medição (foto de 16/12/2026): marcadores até 0,9 mm do tamanho, centros até 1,1 mm, distâncias até 1,1 mm, fita média 0,47 mm e pior 2,2 mm (lado esquerdo).
+- Peça teste: `materiais/PECA_TESTE_900x550/` (DXF + LEIA-ME). Recortes (janela, rasgo, D) precisam ser recortados de verdade.
+
 ## Pendências
 
 - O botão de baixar DXF sumiu no celular de um usuário (não reproduzido; há faixa de erro na tela e vetorização com fallback sem arcos).
